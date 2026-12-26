@@ -574,3 +574,51 @@ test('README の書式・外部リンク・HTTPS 画像を残し、操作用属�
   assert.match(html, /srcset="https:\/\/example.org\/icon.png 1x"/);
   assert.doesNotMatch(html, /onload|data-update-package|ignored|<button/);
 });
+
+test('全体表示で共有ロックと個別バージョンを区別し、CSV と ZIP に出力する', async () => {
+  const { model } = createModel(
+    new Map([
+      ['/repo/package.json', { name: 'root', workspaces: ['packages/*'] }],
+      ['/repo/packages/a/package.json', { name: 'a', dependencies: { shared: '1.0.0' } }],
+      ['/repo/packages/b/package.json', { name: 'b', dependencies: { shared: '2.0.0' } }],
+      [
+        '/repo/package-lock.json',
+        {
+          lockfileVersion: 3,
+          packages: {
+            'packages/a': {},
+            'packages/b': {},
+            'node_modules/shared': { version: '1.0.0' },
+            'packages/b/node_modules/shared': { version: '2.0.0' }
+          }
+        }
+      ]
+    ])
+  );
+  for (const file of model.packageFiles) file.label = file.path.slice(6);
+  stubRegistryAndSecurity(model);
+  model.selectedPackageJson = model.getState().packageFiles[0].path;
+  await model.loadDependencies();
+  assert.equal(model.allProjects, true);
+  assert.deepEqual(
+    Array.from(model.allDependencies, (d) => d.resolvedVersion),
+    ['1.0.0', '2.0.0']
+  );
+  assert.match(model.createDependencyReportCsv(), /packages\/a\/package.json/);
+  await model.setSearchQuery('packages/b');
+  const csv = model.createDependencyReportCsv('filtered');
+  assert.doesNotMatch(csv, /packages\/a/);
+  assert.match(csv, /packages\/b/);
+  for (const format of ['spdx', 'cyclonedx']) {
+    const zip = await require('jszip').loadAsync(await model.createWorkspaceArchive(format));
+    const index = JSON.parse(await zip.file('index.json').async('string'));
+    assert.equal(index.length, 3);
+    assert.equal(index[2].project, 'packages/b/package.json');
+    const doc = JSON.parse(await zip.file(index[2].file).async('string'));
+    const shared = (doc.packages || doc.components).filter((item) => item.name === 'shared');
+    assert.deepEqual(
+      shared.map((item) => item.versionInfo || item.version),
+      ['2.0.0']
+    );
+  }
+});

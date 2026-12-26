@@ -61,7 +61,7 @@
   "qna": false,
   "main": "./extension.js",
   "scripts": {
-    "check": "node --check extension.js && node --check lib/l10n.js && node --check lib/security.js && node --check lib/network.js && node --check lib/lock-dependency.js && node --check lib/repository.js && node --check lib/package-manager.js && node --check lib/package-copy.js && node --check lib/dependency-update.js && node --check lib/sbom.js && node --check lib/dependency-report.js && node --check media/dependency-search.js && node --check media/main.js",
+    "check": "node --check extension.js && node --check lib/l10n.js && node --check lib/security.js && node --check lib/network.js && node --check lib/lock-dependency.js && node --check lib/repository.js && node --check lib/package-manager.js && node --check lib/package-copy.js && node --check lib/dependency-update.js && node --check lib/workspace.js && node --check lib/sbom.js && node --check lib/dependency-report.js && node --check media/dependency-search.js && node --check media/main.js",
     "check:biome": "biome ci --error-on-warnings .",
     "fix:biome": "biome check --write .",
     "format": "biome format --write .",
@@ -158,6 +158,7 @@
   },
   "dependencies": {
     "dompurify": "^3.5.2",
+    "jszip": "^3.10.2",
     "markdown-it": "^15.2.1",
     "sanitize-html": "^2.19.0",
     "semver": "^7.8.6"

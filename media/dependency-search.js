@@ -11,7 +11,8 @@ function filterDependencyEntries(entries, searchQuery) {
   const words = terms.filter((term) => !isAdvisoryId(term));
 
   return entries.filter((entry) => {
-    const text = `${entry.name} ${entry.description || ''}`.toLowerCase();
+    const text =
+      `${entry.name} ${entry.projectLabel || ''} ${entry.description || ''}`.toLowerCase();
     if (!words.every((word) => text.includes(word))) return false;
     if (!ids.length) return true;
 

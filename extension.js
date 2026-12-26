@@ -1,3 +1,9 @@
+const {
+  ALL_PROJECTS,
+  mapLimited,
+  projectLock,
+  createWorkspaceArchive
+} = require('./lib/workspace');
 const { configureL10n, t } = require('./lib/l10n');
 const vscode = require('vscode');
 const { randomBytes } = require('node:crypto');
@@ -72,7 +78,11 @@ function activate(context) {
     vscode.commands.registerCommand('workspaceNpmSidebar.copyPackageInfo', async (item) => {
       const manager = model.packageManager;
       const dependency = item?.dependency || (await pickPackage(model, t('Copy Package Info')));
-      if (dependency) await copyPackageInfo(vscode, packageCopyItems(dependency, manager));
+      if (dependency)
+        await copyPackageInfo(
+          vscode,
+          packageCopyItems(dependency, dependency.projectManager || manager)
+        );
     }),
     vscode.commands.registerCommand('workspaceNpmSidebar.openPackage', async (dependency) => {
       dependency ??= await pickPackage(model, t('Open Package'));
@@ -100,7 +110,7 @@ async function pickPackage(model, title) {
   const choice = await vscode.window.showQuickPick(
     model.allDependencies.map((dependency) => ({
       label: dependency.name,
-      description: `${dependency.type} · ${dependency.currentVersion}`,
+      description: `${dependency.projectLabel || ''} ${dependency.type} · ${dependency.currentVersion}`,
       dependency
     })),
     { title, placeHolder: t('Choose a direct dependency') }
@@ -131,6 +141,7 @@ class NpmWorkspaceModel {
   constructor(context) {
     this.context = context;
     const filters = normalizeFilterState(context?.workspaceState.get(FILTER_STATE_KEY));
+    this.projects = [];
     this.packageFiles = [];
     this.selectedPackageJson = undefined;
     this.packageJson = undefined;
@@ -181,6 +192,7 @@ class NpmWorkspaceModel {
     this.packageFiles = packageFiles;
 
     if (!this.packageFiles.length) {
+      this.projects = [];
       this.selectedPackageJson = undefined;
       this.packageJson = undefined;
       this.dependencies = [];
@@ -193,7 +205,8 @@ class NpmWorkspaceModel {
 
     if (
       !this.selectedPackageJson ||
-      !this.packageFiles.some((file) => file.path === this.selectedPackageJson)
+      (!(this.allProjects && this.packageFiles.length > 1) &&
+        !this.packageFiles.some((file) => file.path === this.selectedPackageJson))
     ) {
       this.selectedPackageJson = this.packageFiles[0].path;
     }
@@ -227,9 +240,9 @@ class NpmWorkspaceModel {
     if (!this.isLoading) return;
     this.clearCaches();
     this.isLoading = false;
-    this.loadingStopped = Boolean(this.packageJson);
+    this.loadingStopped = this.hasData;
     this.stopReason = reason;
-    this.message = this.packageJson ? '' : t('Loading stopped. Select Refresh to try again.');
+    this.message = this.hasData ? '' : t('Loading stopped. Select Refresh to try again.');
     this.emit();
   }
 
@@ -276,7 +289,7 @@ class NpmWorkspaceModel {
         currentVersion: current.currentVersion,
         type: current.type
       },
-      lockInfo.paths.get(`node_modules/${name}`),
+      resolveLockDependency('', name, lockInfo),
       lockInfo,
       network
     );
@@ -289,7 +302,20 @@ class NpmWorkspaceModel {
     return refreshed;
   }
 
+  get allProjects() {
+    return this.selectedPackageJson === ALL_PROJECTS;
+  }
+
+  get hasData() {
+    return this.allProjects ? this.projects.length > 0 : Boolean(this.packageJson);
+  }
+
   async selectPackageJson(path) {
+    if (
+      !(path === ALL_PROJECTS && this.packageFiles.length > 1) &&
+      !this.packageFiles.some((file) => file.path === path)
+    )
+      throw new Error(t('The selected project changed. Choose the dependency again.'));
     this.clearCaches();
     this.selectedPackageJson = path;
     await this.loadDependencies();
@@ -358,6 +384,7 @@ class NpmWorkspaceModel {
     const security = this.security;
     this.loadingStopped = false;
     this.isLoading = true;
+    this.projects = [];
     this.packageJson = undefined;
     this.allDependencies = [];
     this.dependencies = [];
@@ -365,26 +392,61 @@ class NpmWorkspaceModel {
     this.emit();
 
     try {
-      const packageJson = await readPackageJson(packageJsonPath);
-      const lockInfo = await readLockInfo(packageJsonPath, packageJson);
-      if (loadId !== this.loadId) return;
-      const entries = collectDependencyEntries(packageJson, 'all');
-
-      this.packageJson = packageJson;
-      this.lockInfo = lockInfo;
-      this.packageManager = lockInfo.packageManager;
-      this.dependencyCounts = getDependencyCounts(packageJson);
-      // Keep the visible snapshot separate from in-flight security mutations.
-      this.allDependencies = entries.map((entry) => {
-        const lock = lockInfo.paths.get(`node_modules/${entry.name}`);
-        return {
-          ...entry,
-          ...getLockPackageDetailFields(lock, lockInfo),
-          resolvedVersion: lock?.version || '',
-          auditStatus: 'unknown',
-          updateType: 'unknown'
-        };
+      const files = this.allProjects
+        ? this.packageFiles
+        : [this.packageFiles.find((f) => f.path === packageJsonPath) || { path: packageJsonPath }];
+      const lockCache = new Map();
+      const projects = await mapLimited(files, 8, async (file) => {
+        network.throwIfCancelled();
+        try {
+          const packageJson = await readPackageJson(file.path);
+          const lockInfo = await readProjectLock(
+            file.path,
+            packageJson,
+            this.packageFiles,
+            lockCache
+          );
+          return {
+            packageJson,
+            packageJsonPath: file.path,
+            label: file.label || file.path,
+            lockInfo
+          };
+        } catch (error) {
+          throw new Error(`${file.label || file.path}: ${getErrorMessage(error)}`);
+        }
       });
+      if (loadId !== this.loadId) return;
+      this.projects = projects;
+      this.packageJson = this.allProjects ? undefined : projects[0].packageJson;
+      this.lockInfo = this.allProjects ? createMissingLockInfo('') : projects[0].lockInfo;
+      this.packageManager = this.lockInfo.packageManager;
+      this.dependencyCounts = { dependencies: 0, devDependencies: 0 };
+      const locks = [];
+      const batches = [];
+      this.allDependencies = projects.flatMap(
+        ({ packageJson, lockInfo, label, packageJsonPath: projectPath }) => {
+          const counts = getDependencyCounts(packageJson);
+          this.dependencyCounts.dependencies += counts.dependencies;
+          this.dependencyCounts.devDependencies += counts.devDependencies;
+          const entries = collectDependencyEntries(packageJson, 'all');
+          batches.push({ lockInfo, start: locks.length, end: locks.length + entries.length });
+          return entries.map((entry) => {
+            locks.push(lockInfo);
+            const lock = resolveLockDependency('', entry.name, lockInfo);
+            return {
+              ...entry,
+              ...(this.allProjects
+                ? { projectLabel: label, projectPath, projectManager: lockInfo.packageManager }
+                : {}),
+              ...getLockPackageDetailFields(lock, lockInfo),
+              resolvedVersion: lock?.version || '',
+              auditStatus: 'unknown',
+              updateType: 'unknown'
+            };
+          });
+        }
+      );
       const progress = { completed: 0, at: Date.now() };
       this.registryProgress = progress;
       // Security checks use the lockfile, so they can start before the registry replies.
@@ -414,16 +476,19 @@ class NpmWorkspaceModel {
         }
       };
       publish();
+      const requests = new Map();
       try {
         await Promise.all([
-          mapWithConcurrency(packages, 8, async (entry) => {
+          mapWithConcurrency(packages, 8, async (entry, index) => {
+            const lockInfo = locks[index];
             network.throwIfCancelled();
             try {
               return await this.enrichDependency(
                 entry,
-                lockInfo.paths.get(`node_modules/${entry.name}`),
+                resolveLockDependency('', entry.name, lockInfo),
                 lockInfo,
-                network
+                network,
+                requests
               );
             } finally {
               progress.completed++;
@@ -435,7 +500,15 @@ class NpmWorkspaceModel {
             packages = result;
             schedule(waiting);
           }),
-          security.enrichDependencies(checks, lockInfo, schedule).then(() => schedule([]))
+          mapLimited(batches, 3, async ({ lockInfo, start, end }) => {
+            network.throwIfCancelled();
+            if (start === end) return;
+            await security.enrichDependencies(
+              checks.slice(start, end),
+              lockInfo,
+              batches.length === 1 ? schedule : undefined
+            );
+          }).then(() => schedule([]))
         ]);
       } finally {
         timers.clearTimeout(refreshTimer);
@@ -453,6 +526,16 @@ class NpmWorkspaceModel {
       this.emit();
       throw error;
     }
+  }
+
+  createWorkspaceArchive(format) {
+    if (!this.allProjects || !this.hasData)
+      throw new Error(t('Select a package.json before exporting an SBOM.'));
+    return createWorkspaceArchive(
+      this.projects,
+      format,
+      this.context?.extension?.packageJSON?.version || ''
+    );
   }
 
   createSbom(format = 'cyclonedx') {
@@ -474,11 +557,12 @@ class NpmWorkspaceModel {
   }
 
   createDependencyReportCsv(scope = 'all') {
-    if (!this.selectedPackageJson || !this.packageJson) {
+    if (!this.selectedPackageJson || !this.hasData) {
       throw new Error(t('Select a package.json before exporting a dependency report.'));
     }
     return createDependencyReportCsv(
-      scope === 'filtered' ? this.dependencies : this.allDependencies
+      scope === 'filtered' ? this.dependencies : this.allDependencies,
+      this.allProjects
     );
   }
 
@@ -502,8 +586,16 @@ class NpmWorkspaceModel {
     }
   }
 
-  async enrichDependency(entry, lockPackage, lockInfo = this.lockInfo, network = this.network) {
-    const registry = await this.getRegistryPackage(entry.name, network);
+  async enrichDependency(
+    entry,
+    lockPackage,
+    lockInfo = this.lockInfo,
+    network = this.network,
+    requests = new Map()
+  ) {
+    if (!requests.has(entry.name))
+      requests.set(entry.name, this.getRegistryPackage(entry.name, network));
+    const registry = await requests.get(entry.name);
     const resolvedVersion = lockPackage?.version ? lockPackage.version : '';
     const versionInfo = resolveVersionInfo(registry, resolvedVersion || entry.currentVersion);
     const updateInfo = getUpdateInfo(resolvedVersion, registry.latestVersion);
@@ -544,7 +636,7 @@ class NpmWorkspaceModel {
     const dependency = dependencyHint || this.findKnownDependency(name);
     const lockPackage = dependency?.lockStatus
       ? dependency
-      : this.lockInfo.paths.get(`node_modules/${name}`);
+      : resolveLockDependency('', name, this.lockInfo);
     const detailData = await this.loadDetailData(name, dependency, lockPackage);
     network.throwIfCancelled();
 
@@ -792,6 +884,7 @@ class NpmWorkspaceModel {
   }
 
   getSelectedLabel() {
+    if (this.allProjects) return t('All projects ({0})', this.packageFiles.length);
     const packageFile = this.packageFiles.find((file) => file.path === this.selectedPackageJson);
     return packageFile ? packageFile.label : this.selectedPackageJson;
   }
@@ -799,7 +892,15 @@ class NpmWorkspaceModel {
   getState() {
     return {
       type: 'state',
-      packageFiles: this.packageFiles,
+      allProjects: this.allProjects,
+      projectCount: this.packageFiles.length,
+      packageFiles:
+        this.packageFiles.length > 1
+          ? [
+              { path: ALL_PROJECTS, label: t('All projects ({0})', this.packageFiles.length) },
+              ...this.packageFiles
+            ]
+          : this.packageFiles,
       selectedPackageJson: this.selectedPackageJson,
       selectedLabel: this.getSelectedLabel(),
       filter: this.filter,
@@ -847,13 +948,13 @@ class NpmWorkspaceModel {
     if (entries.length !== 1)
       throw new Error(t('{0} must belong to exactly one direct dependency group.', name));
     const dependency = entries[0];
-    const lockInfo = await readLockInfo(packageJsonPath, packageJson);
+    const lockInfo = await readProjectLock(packageJsonPath, packageJson, this.packageFiles);
     return {
       name,
       packageJsonPath,
       range: dependency.currentVersion,
       type: dependency.type,
-      resolvedVersion: lockInfo.paths.get(`node_modules/${name}`)?.version || '',
+      resolvedVersion: resolveLockDependency('', name, lockInfo)?.version || '',
       packageManager: lockInfo.packageManager,
       manifestSignature: JSON.stringify(packageJson)
     };
@@ -933,7 +1034,7 @@ class DependenciesTreeProvider {
 
     if (
       this.model.message &&
-      !(this.model.isLoading && this.model.packageJson && this.model.dependencies.length)
+      !(this.model.isLoading && this.model.hasData && this.model.dependencies.length)
     ) {
       return [new MessageTreeItem(this.model.message)];
     }
@@ -956,14 +1057,21 @@ class DependenciesTreeProvider {
 
 class DependencyTreeItem extends vscode.TreeItem {
   constructor(dependency, ancestry) {
-    super(dependency.name, vscode.TreeItemCollapsibleState.Collapsed);
+    super(
+      dependency.name,
+      dependency.projectPath
+        ? vscode.TreeItemCollapsibleState.None
+        : vscode.TreeItemCollapsibleState.Collapsed
+    );
     this.dependency = {
       ...dependency,
       dependencyPath: [...ancestry, dependency.name].join(' > '),
       dependencyDepth: ancestry.length
     };
     this.ancestry = ancestry;
-    this.description = getTreeDescription(this.dependency, ancestry);
+    this.description = [dependency.projectLabel, getTreeDescription(this.dependency, ancestry)]
+      .filter(Boolean)
+      .join(' · ');
     this.tooltip = getTreeTooltip(this.dependency, ancestry);
     this.contextValue = ancestry.length ? 'transitiveDependency' : 'dependency';
     this.command = {
@@ -1097,10 +1205,22 @@ class DashboardPanel {
             }
             break;
           case 'openPackage':
-            await this.showPackage(message.name);
+            if (message.projectPath) {
+              if (!this.model.allProjects) break;
+              const entry = this.model.allDependencies.find(
+                (item) =>
+                  item.name === message.name &&
+                  item.projectPath === message.projectPath &&
+                  item.type === message.dependencyType
+              );
+              if (entry) await this.showPackage(entry.name, entry);
+            } else await this.showPackage(message.name);
             break;
           case 'runUpdate':
-            if (message.packageJsonPath !== this.model.selectedPackageJson) {
+            if (
+              this.model.allProjects ||
+              message.packageJsonPath !== this.model.selectedPackageJson
+            ) {
               throw new Error(t('The selected project changed. Choose the dependency again.'));
             }
             await this.updater.run(message.name, message.packageJsonPath);
@@ -1122,6 +1242,16 @@ class DashboardPanel {
   }
 
   async showPackage(name, dependency, refresh = false) {
+    if (this.model.allProjects) {
+      if (!dependency?.projectPath) return;
+      this.model.searchQuery = '';
+      await this.model.selectPackageJson(dependency.projectPath);
+      if (this.model.selectedPackageJson !== dependency.projectPath) return;
+      dependency = this.model.allDependencies.find(
+        (item) => item.name === name && item.type === dependency.type
+      );
+      if (!dependency) return;
+    }
     this.show();
     const request = { network: this.model.network };
     this.detailRequest = request;
@@ -1162,21 +1292,32 @@ class DashboardPanel {
       return;
     }
 
-    const sbom = this.model.createSbom(selectedFormat.format);
+    const batch = this.model.allProjects;
+    const sbom = batch ? undefined : this.model.createSbom(selectedFormat.format);
+    const projects = this.model.projects;
     const defaultUri = vscode.Uri.file(
-      path.join(path.dirname(this.model.selectedPackageJson), selectedFormat.fileName)
+      batch
+        ? path.join(
+            path.dirname(this.model.packageFiles[0].path),
+            `workspace-${selectedFormat.format}.zip`
+          )
+        : path.join(path.dirname(this.model.selectedPackageJson), selectedFormat.fileName)
     );
     const targetUri = await vscode.window.showSaveDialog({
       title: t('Export {0} SBOM', selectedFormat.label),
       defaultUri,
-      filters: { [selectedFormat.label]: ['json'] }
+      filters: batch ? { ZIP: ['zip'] } : { [selectedFormat.label]: ['json'] }
     });
 
     if (!targetUri) {
       return;
     }
 
-    const contents = Buffer.from(`${JSON.stringify(sbom, null, 2)}\n`, 'utf8');
+    if (batch && projects !== this.model.projects)
+      throw new Error(t('The selected project changed. Choose the dependency again.'));
+    const contents = batch
+      ? await this.model.createWorkspaceArchive(selectedFormat.format)
+      : Buffer.from(`${JSON.stringify(sbom, null, 2)}\n`, 'utf8');
     await vscode.workspace.fs.writeFile(targetUri, contents);
     vscode.window.showInformationMessage(
       t(
@@ -1205,7 +1346,12 @@ class DashboardPanel {
 
     const csv = this.model.createDependencyReportCsv(selectedScope.scope);
     const defaultUri = vscode.Uri.file(
-      path.join(path.dirname(this.model.selectedPackageJson), 'dependency-report.csv')
+      path.join(
+        path.dirname(
+          this.model.allProjects ? this.model.packageFiles[0].path : this.model.selectedPackageJson
+        ),
+        this.model.allProjects ? 'workspace-dependencies.csv' : 'dependency-report.csv'
+      )
     );
     const targetUri = await vscode.window.showSaveDialog({
       title: t('Export Dependency Report CSV'),
@@ -1315,7 +1461,10 @@ async function findPackageJsonFiles() {
   return files
     .map((uri) => ({
       path: uri.fsPath,
-      label: vscode.workspace.asRelativePath(uri, false),
+      label: vscode.workspace.asRelativePath(
+        uri,
+        (vscode.workspace.workspaceFolders?.length || 0) > 1
+      ),
       isWorkspaceRootPackageJson: isWorkspaceRootPackageJson(uri)
     }))
     .sort((a, b) => {
@@ -1339,7 +1488,36 @@ async function readPackageJson(fsPath) {
   return JSON.parse(Buffer.from(bytes).toString('utf8'));
 }
 
-async function readLockInfo(packageJsonPath, packageJson) {
+async function readProjectLock(packageJsonPath, packageJson, files, cache = new Map()) {
+  const local = await readLockInfo(packageJsonPath, packageJson, cache);
+  if (local.exists || local.error || local.packageManager.id !== 'npm') return local;
+  const directory = path.dirname(packageJsonPath);
+  const parents = files
+    .filter((file) =>
+      path.resolve(directory).startsWith(path.resolve(path.dirname(file.path)) + path.sep)
+    )
+    .sort((a, b) => b.path.length - a.path.length);
+  for (const parent of parents) {
+    const lockPath = path.join(path.dirname(parent.path), 'package-lock.json');
+    const root = await cachedNpmLock(
+      lockPath,
+      detectPackageManager({}, ['package-lock.json']),
+      cache
+    );
+    if (!root.exists) continue;
+    return projectLock({ lockInfo: local, packageJson, packageJsonPath }, [
+      { lockInfo: root, packageJsonPath: parent.path }
+    ]);
+  }
+  return local;
+}
+
+function cachedNpmLock(lockPath, manager, cache) {
+  if (!cache.has(lockPath)) cache.set(lockPath, readNpmPackageLock(lockPath, manager));
+  return cache.get(lockPath);
+}
+
+async function readLockInfo(packageJsonPath, packageJson, cache) {
   const directory = path.dirname(packageJsonPath);
   const lockfiles = await findLockfiles(directory);
   const packageManager = detectPackageManager(packageJson, lockfiles);
@@ -1352,7 +1530,8 @@ async function readLockInfo(packageJsonPath, packageJson) {
     return lockInfo;
   }
 
-  return readNpmPackageLock(lockPath, packageManager);
+  if (!packageManager.hasLockfile) return createMissingLockInfo(lockPath, packageManager);
+  return cachedNpmLock(lockPath, packageManager, cache);
 }
 
 async function findLockfiles(directory) {
@@ -1391,8 +1570,13 @@ async function readNpmPackageLock(lockPath, packageManager) {
     lockInfo.lockfileVersion = lock.lockfileVersion || '';
 
     if (lock.packages) {
+      lockInfo.members = new Set();
       Object.entries(lock.packages).forEach(([packagePath, info]) => {
-        if (!packagePath.startsWith('node_modules/') || !info?.version) {
+        if (!packagePath.split('/').includes('node_modules')) {
+          if (packagePath) lockInfo.members.add(packagePath);
+          return;
+        }
+        if (!info?.version) {
           return;
         }
 

@@ -14,6 +14,15 @@ npm-dependency-manager は、VS Code の中で npm dependencies を確認する�
 
 ![npm-dependency-manager demo](https://raw.githubusercontent.com/noritaka1166/vscode-npm-dependency-manager/main/media/demo.gif)
 
+## モノレポの一覧表示と一括出力
+
+`package.json` が2件以上見つかると、**プロジェクト → すべてのプロジェクト** を選択できます。同じ直接依存も宣言ごとに別の行で表示します。プロジェクトのパスやパッケージ名で検索でき、パッケージ名を押すと該当プロジェクトに切り替えて更新できます。
+
+- **エクスポート → CSV** では、依存元の Project 列を含む1ファイルにまとめます。全件と検索・絞り込み結果を選べます。
+- **エクスポート → プロジェクト別の SBOM（ZIP）** では、絞り込みに関係なく全プロジェクトを CycloneDX または SPDX 形式で出力します。ZIP 内の `index.json` で各プロジェクトのパスと出力ファイルを照合できます。
+
+検出上限は500件です。`node_modules`、`.git`、`dist`、`out`、`build` は除外します。個別のロックファイルがない npm ワークスペースでは、親の `package-lock.json` の `packages` に該当ディレクトリがあれば、その情報を使います。全体表示では、全プロジェクトがレジストリ照会とセキュリティチェックの対象です。
+
 ## パッケージ情報をコピーする
 
 1. アクティビティバーで **npm Packages** を開きます。サイドバー上部のボタンでダッシュボードの表示や再読み込みができます。

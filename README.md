@@ -14,6 +14,15 @@ The extension follows the VS Code display language. It supports Japanese and Eng
 
 ![npm-dependency-manager demo](https://raw.githubusercontent.com/noritaka1166/vscode-npm-dependency-manager/main/media/demo.gif)
 
+## Review and export a monorepo
+
+When two or more manifests are detected, choose **Project → All projects**. Each direct dependency appears once per declaration, with its project path. Search by path or package name. Select a package to switch to its project before updating it.
+
+- **Export → Dependency report (CSV)** writes one file with a Project column. Choose all rows or the current search and filters.
+- **Export → SBOM per project (ZIP)** includes every detected project regardless of filters. Choose CycloneDX or SPDX. The archive's `index.json` maps manifest paths to JSON files.
+
+Discovery covers up to 500 manifests, excluding `node_modules`, `.git`, `dist`, `out` and `build`. npm workspace members listed in a parent lockfile's `packages` can use that lockfile when they have no local lockfile. Registry and security checks cover all selected projects.
+
 ## Copy package information
 
 1. Open **npm Packages** in the Activity Bar. Use the sidebar toolbar to reopen the dashboard or refresh the data.

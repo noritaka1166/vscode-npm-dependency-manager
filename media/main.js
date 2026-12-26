@@ -235,7 +235,7 @@
             <summary>${t('Export')}</summary>
             <div class="exportMenu">
               <button id="exportCsvButton" class="secondaryButton">${t('Dependency report (CSV)')}</button>
-              <button id="exportSbomButton" class="secondaryButton">${t('Software bill of materials (SBOM)')}</button>
+              <button id="exportSbomButton" class="secondaryButton">${state.allProjects ? t('SBOM per project (ZIP)') : t('Software bill of materials (SBOM)')}</button>
             </div>
           </details>
           <button id="refreshAllButton" class="secondaryButton" title="${state.isLoading ? t('Stop loading and keep available data') : t('Reload dependency and security information')}">${state.isLoading ? t('Stop loading') : t('Refresh')}</button>
@@ -247,14 +247,14 @@
             ${state.packageFiles.length ? state.packageFiles.map((file) => `<option value="${escapeAttr(file.path)}" ${file.path === state.selectedPackageJson ? 'selected' : ''}>${escapeHtml(file.label)}</option>`).join('') : `<option>${t('No package.json found')}</option>`}
           </select>
         </label>
-        <span class="projectMeta">${renderCompactStatus(state.packageManager, state.lockInfo)}</span>
+        <span class="projectMeta">${state.allProjects ? t('Select a package to open its project.') : renderCompactStatus(state.packageManager, state.lockInfo)}</span>
       </div>
       <div id="updateStatus">${renderUpdateStatus()}</div>
       <nav class="overview" aria-label="${t('Quick views')}">${renderOverview()}</nav>
       <section class="controlPanel" aria-label="${t('Search and filters')}">
         <div class="searchToolbar">
           <label class="field searchField"><span class="srOnly">${t('Search by package name, description, CVE or GHSA. All terms must match.')}</span>
-            <input id="searchInput" type="search" value="${escapeAttr(state.searchQuery)}" placeholder="${t('Name, description, CVE or GHSA…')}" aria-keyshortcuts="/">
+            <input id="searchInput" type="search" value="${escapeAttr(state.searchQuery)}" placeholder="${state.allProjects ? t('Project, name, description, CVE or GHSA…') : t('Name, description, CVE or GHSA…')}" aria-keyshortcuts="/">
           </label>
           <label class="field sortField"><span class="srOnly">${t('Sort packages')}</span>
             <select id="sortSelect" aria-label="${t('Sort packages')}">
@@ -598,6 +598,15 @@
   function bindPackageButtons(root = document) {
     root.querySelectorAll('.name[data-package]').forEach((button) => {
       button.addEventListener('click', () => {
+        if (button.dataset.projectPath) {
+          vscode.postMessage({
+            type: 'openPackage',
+            name: button.dataset.package,
+            projectPath: button.dataset.projectPath,
+            dependencyType: button.dataset.dependencyType
+          });
+          return;
+        }
         if (document.getElementById('dependencyTable')) listScrollTop = window.scrollY;
         vscode.postMessage({ type: 'openPackage', name: button.dataset.package });
       });
@@ -723,8 +732,8 @@
           .map(
             (dependency) => `
           <div class="row ${getUpdateRowClass(dependency)}">
-            <button class="name ${dependency.status}" data-package="${escapeAttr(dependency.name)}" title="${escapeAttr(dependency.description || dependency.name)}">
-              ${escapeHtml(dependency.name)}
+            <button class="name ${dependency.status}" data-package="${escapeAttr(dependency.name)}" ${dependency.projectPath ? `data-project-path="${escapeAttr(dependency.projectPath)}" data-dependency-type="${escapeAttr(dependency.type)}"` : ''} title="${escapeAttr(dependency.description || dependency.name)}">
+              ${escapeHtml(dependency.name)}${projectOrigin(dependency)}
             </button>
             ${visibleColumnDefs.map((column) => renderDependencyCell(column.key, dependency)).join('')}
           </div>
@@ -736,9 +745,15 @@
     `;
   }
 
+  function projectOrigin(dependency) {
+    return dependency.projectLabel
+      ? `<small class="projectOrigin">${escapeHtml(dependency.projectLabel)}</small>`
+      : '';
+  }
+
   function renderPackageCard(dependency) {
     return `<article class="packageCard ${getUpdateRowClass(dependency)}">
-      <div class="cardTitle"><button class="name" data-package="${escapeAttr(dependency.name)}">${escapeHtml(dependency.name)}</button><span class="pill">${dependency.type === 'dependencies' ? t('Production') : t('Development')}</span></div>
+      <div class="cardTitle"><button class="name" data-package="${escapeAttr(dependency.name)}" ${dependency.projectPath ? `data-project-path="${escapeAttr(dependency.projectPath)}" data-dependency-type="${escapeAttr(dependency.type)}"` : ''}>${escapeHtml(dependency.name)}${projectOrigin(dependency)}</button><span class="pill">${dependency.type === 'dependencies' ? t('Production') : t('Development')}</span></div>
       <p class="cardDescription">${escapeHtml(dependency.description || t('No description available.'))}</p>
       <div class="cardVersions"><span><small>${t('Declared')}</small>${escapeHtml(dependency.currentVersion)}</span><span aria-hidden="true">→</span><span><small>${t('Latest')}</small>${escapeHtml(dependency.latestVersion || t('Unknown'))}</span></div>
       <div class="cardFooter"><div class="cardBadges">${renderUpdate(dependency)} ${renderRisk(dependency)}</div>${renderUpdateAction(dependency)}</div>
@@ -1415,6 +1430,7 @@
   function canUpdateDependency(dependency) {
     return Boolean(
       dependency?.name &&
+        !dependency.projectPath &&
         dependency.latestVersion &&
         !dependency.parentName &&
         !dependency.dependencyDepth

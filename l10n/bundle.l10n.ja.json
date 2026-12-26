@@ -1,4 +1,8 @@
 {
+  "All projects ({0})": "すべてのプロジェクト（{0}件）",
+  "SBOM per project (ZIP)": "プロジェクト別の SBOM（ZIP）",
+  "Select a package to open its project.": "パッケージ名を選択すると、該当プロジェクトを開きます。",
+  "Project, name, description, CVE or GHSA…": "プロジェクト、名前、説明、CVE、GHSA…",
   "Package": "パッケージ",
   "Type": "種類",
   "License": "ライセンス",

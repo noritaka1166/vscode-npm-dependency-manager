@@ -1725,3 +1725,11 @@ input {
     flex-basis: 100%;
   }
 }
+
+.projectOrigin {
+  display: block;
+  font-weight: 400;
+  color: var(--vscode-descriptionForeground);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

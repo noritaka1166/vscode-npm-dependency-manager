@@ -309,3 +309,15 @@ test('日本語の一覧でもパッケージ名と検索条件を維持する',
   assert.doesNotMatch(table, /alpha/);
   assert.match(ui.renderRisk({ auditStatus: 'unknown' }), /未確認/);
 });
+
+test('全体表示のカードで依存元を安全に表示し直接更新を無効にする', () => {
+  const ui = dashboard({ allProjects: true });
+  const card = ui.renderPackageCard({
+    ...packages[0],
+    latestVersion: '3.0.0',
+    projectLabel: '<app>/package.json',
+    projectPath: '/app/package.json'
+  });
+  assert.match(card, /&lt;app&gt;\/package.json/);
+  assert.doesNotMatch(card, /data-update-package/);
+});
