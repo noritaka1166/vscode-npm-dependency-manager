@@ -24,15 +24,21 @@ If local dependencies appear but **Output → npm Packages** shows `#1 fetch Tim
 
 This changes how VS Code loads system certificates and can affect other projects and extensions. Keep `http.systemCertificates` and TLS certificate verification enabled. Restore the previous setting if the issue persists.
 
+## TypeScript development
+
+After installing dependencies, run `npm run compile` to generate JavaScript and source maps in `out/`. Use `npm run watch` while editing. F5, npm test scripts and VSIX packaging compile automatically. Edit the TypeScript sources and keep generated files out of Git.
+
+`npm run check` checks types without emitting files. Strict checks apply throughout, with implicit `any` still allowed in `extension.ts`, `lib/security.ts` and `media/main.ts`. The additional core configuration rejects implicit `any` in the other libraries and dependency search.
+
 ## CI and releases
 
-Pull requests and pushes to `main` run syntax checks, unit tests and a VS Code dashboard smoke test on Linux, macOS and Windows. Linux also packages and checks the VSIX. CI audits development and runtime dependencies. Pull requests additionally check dependency changes.
+Pull requests and pushes to `main` run TypeScript checks, unit tests and a VS Code dashboard smoke test on Linux, macOS and Windows. Linux also packages and checks the VSIX. CI audits development and runtime dependencies. Pull requests additionally check dependency changes.
 
 Use Node.js 24 and run `npm ci --ignore-scripts`, `npm run check`, `npm test`, `npm run test:integration` and `npm run package`. The integration test downloads VS Code Stable unless `VSCODE_EXECUTABLE_PATH` points to an installed executable. On headless Linux use `xvfb-run -a npm run test:integration`.
 
 Pushing a stable tag matching the version in `package.json` (for example, `v0.0.10`) reruns CI and creates a GitHub Release with the checked VSIX. Marketplace publishing remains manual.
 
-Run `npm run check:biome` for the same JavaScript, CSS and JSON checks as CI. Use `npm run format` to format, `npm run lint` to lint, or `npm run fix:biome` to format and apply safe fixes.
+Run `npm run check:biome` for the same TypeScript, JavaScript, CSS and JSON checks as CI. Use `npm run format` to format, `npm run lint` to lint, or `npm run fix:biome` to format and apply safe fixes.
 
 ### Dashboard performance
 

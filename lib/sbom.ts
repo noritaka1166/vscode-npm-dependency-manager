@@ -1,11 +1,28 @@
-const path = require('node:path');
-const { resolveLockDependency } = require('./lock-dependency');
-const { createHash, randomUUID } = require('node:crypto');
+import type { LockInfo, LockPackage, Manifest } from './types';
+
+type SbomInput = {
+  packageJson: Manifest;
+  packageJsonPath: string;
+  lockInfo: LockInfo;
+  toolVersion?: string;
+};
+type Component = { name: string; version: string };
+type Direct = Component & { type: string };
+type Relationship = { spdxElementId: string; relationshipType: string; relatedSpdxElement: string };
+import path = require('node:path');
+
+import { createHash, randomUUID } from 'node:crypto';
+import { resolveLockDependency } from './lock-dependency';
 
 const CYCLONEDX_SPEC_VERSION = '1.5';
 const SPDX_VERSION = 'SPDX-2.3';
 
-function createCycloneDxSbom({ packageJson, packageJsonPath, lockInfo, toolVersion = '' }) {
+function createCycloneDxSbom({
+  packageJson,
+  packageJsonPath,
+  lockInfo,
+  toolVersion = ''
+}: SbomInput) {
   const manifest = packageJson && typeof packageJson === 'object' ? packageJson : {};
   const lockPackages = getLockPackages(lockInfo);
   const directDependencies = getDirectDependencies(manifest);
@@ -58,7 +75,7 @@ function createCycloneDxSbom({ packageJson, packageJsonPath, lockInfo, toolVersi
   };
 }
 
-function createSpdxSbom({ packageJson, packageJsonPath, lockInfo, toolVersion = '' }) {
+function createSpdxSbom({ packageJson, packageJsonPath, lockInfo, toolVersion = '' }: SbomInput) {
   const manifest = packageJson && typeof packageJson === 'object' ? packageJson : {};
   const rootComponent = createRootComponent(manifest, packageJsonPath);
   const lockPackages = getLockPackages(lockInfo);
@@ -126,8 +143,31 @@ function createSpdxPackage({
   license,
   requestedVersion,
   unresolved
+}: {
+  name: string;
+  version: string;
+  purpose: string;
+  purl?: string;
+  downloadLocation?: string;
+  integrity?: string;
+  path?: string;
+  license?: string;
+  requestedVersion?: string;
+  unresolved?: boolean;
 }) {
-  const spdxPackage = {
+  const spdxPackage: {
+    name: string;
+    SPDXID: string;
+    versionInfo: string;
+    downloadLocation: string;
+    filesAnalyzed: boolean;
+    licenseConcluded: string;
+    licenseDeclared: string;
+    copyrightText: string;
+    primaryPackagePurpose: string;
+    externalRefs?: typeof externalRefs;
+    comment?: string;
+  } = {
     name: String(name),
     SPDXID: createSpdxPackageId(name, version),
     versionInfo: String(version || 'NOASSERTION'),
@@ -166,8 +206,13 @@ function createSpdxPackage({
   return spdxPackage;
 }
 
-function createSpdxRelationships(rootPackage, directDependencies, lockPackages, lockInfo) {
-  const relationships = new Map();
+function createSpdxRelationships(
+  rootPackage: { SPDXID: string },
+  directDependencies: Direct[],
+  lockPackages: LockPackage[],
+  lockInfo: LockInfo
+) {
+  const relationships = new Map<string, Relationship>();
   addSpdxRelationship(relationships, 'SPDXRef-DOCUMENT', 'DESCRIBES', rootPackage.SPDXID);
 
   directDependencies.forEach((directDependency) => {
@@ -193,7 +238,7 @@ function createSpdxRelationships(rootPackage, directDependencies, lockPackages, 
     const packageId = createSpdxPackageId(lockPackage.name, lockPackage.version);
     getLockDependencyNames(lockPackage)
       .map((name) => resolveLockDependency(lockPackage.path, name, lockInfo))
-      .filter(Boolean)
+      .filter((dependency) => dependency !== null)
       .forEach((dependency) => {
         addSpdxRelationship(
           relationships,
@@ -211,17 +256,22 @@ function createSpdxRelationships(rootPackage, directDependencies, lockPackages, 
   });
 }
 
-function addSpdxRelationship(relationships, spdxElementId, relationshipType, relatedSpdxElement) {
+function addSpdxRelationship(
+  relationships: Map<string, Relationship>,
+  spdxElementId: string,
+  relationshipType: string,
+  relatedSpdxElement: string
+) {
   const key = `${spdxElementId}:${relationshipType}:${relatedSpdxElement}`;
   relationships.set(key, { spdxElementId, relationshipType, relatedSpdxElement });
 }
 
-function createSpdxPackageId(name, version) {
+function createSpdxPackageId(name: string, version: string) {
   const digest = createHash('sha256').update(`${name}@${version}`).digest('hex').slice(0, 24);
   return `SPDXRef-Package-${digest}`;
 }
 
-function createRootComponent(packageJson, packageJsonPath) {
+function createRootComponent(packageJson: Manifest, packageJsonPath: string) {
   const fallbackName = packageJsonPath
     ? path.basename(path.dirname(packageJsonPath))
     : 'application';
@@ -233,16 +283,16 @@ function createRootComponent(packageJson, packageJsonPath) {
     'bom-ref': reference,
     name,
     version,
-    purl: createNpmPurl(name, version)
+    purl: createNpmPurl(name, version),
+    ...(packageJson.license
+      ? { licenses: [{ license: { name: String(packageJson.license) } }] }
+      : {})
   };
 
-  if (packageJson.license) {
-    component.licenses = [{ license: { name: String(packageJson.license) } }];
-  }
   return component;
 }
 
-function createLockedComponent(lockPackage) {
+function createLockedComponent(lockPackage: LockPackage) {
   if (!lockPackage?.name || !lockPackage.version) {
     return null;
   }
@@ -261,16 +311,14 @@ function createLockedComponent(lockPackage) {
     name: lockPackage.name,
     version: String(lockPackage.version),
     purl: createNpmPurl(lockPackage.name, lockPackage.version),
-    scope: lockPackage.optional ? 'optional' : 'required'
+    scope: lockPackage.optional ? 'optional' : 'required',
+    ...(properties.length ? { properties } : {})
   };
 
-  if (properties.length) {
-    component.properties = properties;
-  }
   return component;
 }
 
-function createUnresolvedComponent(directDependency) {
+function createUnresolvedComponent(directDependency: Direct) {
   const reference = createUnresolvedReference(directDependency.name);
   return {
     type: 'library',
@@ -282,7 +330,12 @@ function createUnresolvedComponent(directDependency) {
   };
 }
 
-function createDependencyGraph(rootComponent, directDependencies, lockPackages, lockInfo) {
+function createDependencyGraph(
+  rootComponent: { 'bom-ref': string },
+  directDependencies: Direct[],
+  lockPackages: LockPackage[],
+  lockInfo: LockInfo
+) {
   const dependencies = new Map();
   const rootReferences = directDependencies.map((dependency) => {
     const lockPackage = getDirectLockPackage(dependency.name, lockInfo);
@@ -299,7 +352,7 @@ function createDependencyGraph(rootComponent, directDependencies, lockPackages, 
     const reference = createNpmReference(lockPackage.name, lockPackage.version);
     const dependencyReferences = getLockDependencyNames(lockPackage)
       .map((name) => resolveLockDependency(lockPackage.path, name, lockInfo))
-      .filter(Boolean)
+      .filter((dependency) => dependency !== null)
       .map((dependency) => createNpmReference(dependency.name, dependency.version));
     dependencies.set(reference, createDependencyEntry(reference, dependencyReferences));
   });
@@ -307,21 +360,21 @@ function createDependencyGraph(rootComponent, directDependencies, lockPackages, 
   return [...dependencies.values()].sort((a, b) => a.ref.localeCompare(b.ref));
 }
 
-function createDependencyEntry(reference, dependsOn) {
+function createDependencyEntry(reference: string, dependsOn: string[]) {
   return {
     ref: reference,
-    dependsOn: [...new Set(dependsOn)].sort((a, b) => a.localeCompare(b))
+    dependsOn: [...new Set<string>(dependsOn)].sort((a, b) => a.localeCompare(b))
   };
 }
 
-function getLockPackages(lockInfo) {
-  let source = [];
+function getLockPackages(lockInfo: LockInfo) {
+  let source: import('./types').LockPackage[] = [];
   if (lockInfo?.paths instanceof Map && lockInfo.paths.size) {
     source = [...lockInfo.paths.values()];
   } else if (lockInfo?.packages instanceof Map) {
     source = [...lockInfo.packages.values()];
   }
-  const packagesByPath = new Map();
+  const packagesByPath = new Map<string, LockPackage>();
   source.forEach((lockPackage) => {
     if (lockPackage?.name && lockPackage.version) {
       packagesByPath.set(
@@ -333,9 +386,9 @@ function getLockPackages(lockInfo) {
   return [...packagesByPath.values()];
 }
 
-function getDirectDependencies(packageJson) {
-  const groups = ['dependencies', 'devDependencies', 'optionalDependencies'];
-  const result = new Map();
+function getDirectDependencies(packageJson: Manifest) {
+  const groups = ['dependencies', 'devDependencies', 'optionalDependencies'] as const;
+  const result = new Map<string, Direct>();
   groups.forEach((type) => {
     Object.entries(packageJson[type] || {}).forEach(([name, version]) => {
       if (!result.has(name)) {
@@ -346,11 +399,11 @@ function getDirectDependencies(packageJson) {
   return [...result.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-function getDirectLockPackage(name, lockInfo) {
+function getDirectLockPackage(name: string, lockInfo: LockInfo) {
   return resolveLockDependency('', name, lockInfo);
 }
 
-function getLockDependencyNames(lockPackage) {
+function getLockDependencyNames(lockPackage: LockPackage) {
   return [
     ...new Set([
       ...Object.keys(lockPackage.dependencies || {}),
@@ -360,35 +413,31 @@ function getLockDependencyNames(lockPackage) {
   ];
 }
 
-function createNpmReference(name, version) {
+function createNpmReference(name: string, version: string) {
   return createNpmPurl(name, version);
 }
 
-function createUnresolvedReference(name) {
+function createUnresolvedReference(name: string) {
   return `npm:${name}@unresolved`;
 }
 
-function createNpmPurl(name, version) {
+function createNpmPurl(name: string, version: string) {
   return `pkg:npm/${encodePackageName(name)}@${encodeURIComponent(String(version))}`;
 }
 
-function encodePackageName(name) {
+function encodePackageName(name: string) {
   return encodeURIComponent(String(name)).replace(/%2F/gi, '/');
 }
 
-function createProperty(name, value) {
+function createProperty(name: string, value: unknown) {
   if (value === undefined || value === null || value === '') {
     return null;
   }
   return { name, value: String(value) };
 }
 
-function compareComponents(a, b) {
+function compareComponents(a: Component, b: Component) {
   return `${a.name}@${a.version}`.localeCompare(`${b.name}@${b.version}`);
 }
 
-module.exports = {
-  createCycloneDxSbom,
-  createSpdxSbom,
-  resolveLockDependency
-};
+export { createCycloneDxSbom, createSpdxSbom, resolveLockDependency };

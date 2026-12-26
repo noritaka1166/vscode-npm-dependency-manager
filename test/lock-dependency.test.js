@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { resolveLockDependency } = require('../lib/lock-dependency');
+const { resolveLockDependency } = require('../out/lib/lock-dependency');
 
 test('スコープ付き依存を直下・近い祖先・ルートの順で探索する', () => {
   const parent = 'node_modules/@scope/root/node_modules/parent/node_modules/child';

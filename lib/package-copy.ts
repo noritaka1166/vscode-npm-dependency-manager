@@ -1,11 +1,17 @@
-const { t } = require('./l10n');
-const semver = require('semver');
-const { createPackageInstallCommand } = require('./package-manager');
+import type { Dependency, PackageManager } from './types';
 
-function packageCopyItems(dependency, manager) {
+type CopyItem = { label: string; detail: string };
+
+import { t } from './l10n';
+
+import semver = require('semver');
+
+import { createPackageInstallCommand } from './package-manager';
+
+function packageCopyItems(dependency: Dependency, manager: PackageManager) {
   const { name, currentVersion, resolvedVersion, type, dependencyPath } = dependency;
-  const items = [];
-  const add = (label, detail) => items.push({ label, detail });
+  const items: CopyItem[] = [];
+  const add = (label: string, detail: string) => items.push({ label, detail });
   add(t('Package name'), name);
   if (dependencyPath && dependencyPath !== name) add(t('Dependency path'), dependencyPath);
   if (typeof currentVersion === 'string' && currentVersion) {
@@ -26,7 +32,7 @@ function packageCopyItems(dependency, manager) {
   return items;
 }
 
-async function copyPackageInfo(vscode, items) {
+async function copyPackageInfo(vscode: typeof import('vscode'), items: CopyItem[]) {
   const choice = await vscode.window.showQuickPick(items, {
     title: t('Copy Package Info'),
     placeHolder: t('Choose a format to copy'),
@@ -37,8 +43,10 @@ async function copyPackageInfo(vscode, items) {
     await vscode.env.clipboard.writeText(choice.detail);
     vscode.window.setStatusBarMessage(t('{0} copied', choice.label), 2500);
   } catch (error) {
-    vscode.window.showErrorMessage(t('Could not copy package info: {0}', error.message));
+    vscode.window.showErrorMessage(
+      t('Could not copy package info: {0}', error instanceof Error ? error.message : String(error))
+    );
   }
 }
 
-module.exports = { packageCopyItems, copyPackageInfo };
+export { copyPackageInfo, packageCopyItems };

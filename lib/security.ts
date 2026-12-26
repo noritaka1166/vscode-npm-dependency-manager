@@ -1,5 +1,6 @@
-const { resolveLockDependency } = require('./lock-dependency');
-const { NetworkClient, isCancellation } = require('./network');
+import { resolveLockDependency } from './lock-dependency';
+import { isCancellation, NetworkClient } from './network';
+import type { LockInfo } from './types';
 
 const REGISTRY_BASE_URL = 'https://registry.npmjs.org';
 const AUDIT_BULK_URL = `${REGISTRY_BASE_URL}/-/npm/v1/security/advisories/bulk`;
@@ -11,6 +12,13 @@ const CISA_KEV_URL =
 const CISA_VULNRICHMENT_BASE_URL = 'https://raw.githubusercontent.com/cisagov/vulnrichment/develop';
 
 class SecurityService {
+  auditCache;
+  epssCache;
+  kevCatalogCache;
+  network: NetworkClient;
+  osvCache;
+  osvDetailCache;
+  ssvcCache;
   constructor(network = new NetworkClient()) {
     this.network = network;
     this.auditCache = new Map();
@@ -44,7 +52,11 @@ class SecurityService {
     };
   }
 
-  async enrichDependencies(dependencies, lockInfo, onProgress) {
+  async enrichDependencies(
+    dependencies,
+    lockInfo: LockInfo,
+    onProgress?: (sources: string[]) => void
+  ) {
     const auditInput = Object.create(null);
     dependencies.forEach((dependency) => {
       if (!dependency.resolvedVersion) {
@@ -233,7 +245,7 @@ class SecurityService {
     return getTransitiveVulnerabilities(lockInfo, { lockPath }, lockAuditResult);
   }
 
-  async getAuditAdvisories(packageVersions) {
+  async getAuditAdvisories(packageVersions: Record<string, string[]>) {
     const normalized = {};
     Object.entries(packageVersions).forEach(([name, versions]) => {
       const uniqueVersions = [...new Set(versions.filter(Boolean))];
@@ -299,7 +311,7 @@ class SecurityService {
       return new Map();
     }
 
-    const packages = [];
+    const packages: { name: string; version: string }[] = [];
     lockInfo.paths.forEach((packageInfo) => {
       if (packageInfo.name && packageInfo.version) {
         packages.push({ name: packageInfo.name, version: packageInfo.version });
@@ -309,7 +321,7 @@ class SecurityService {
     return this.getOsvVulnerabilities(packages);
   }
 
-  async getOsvVulnerabilities(packages) {
+  async getOsvVulnerabilities(packages: { name: string; version: string }[]) {
     const uniquePackages = [
       ...new Map(
         (packages || [])
@@ -320,10 +332,13 @@ class SecurityService {
           ])
       ).values()
     ];
-    const result = new Map();
+    const result = Object.assign(
+      new Map<string, ReturnType<typeof normalizeOsvVulnerability>[]>(),
+      { statuses: new Map<string, { status: string; error: string }>() }
+    );
     // Keep lookup status local to this request; only successful results enter the cache.
-    result.statuses = new Map();
-    const missing = [];
+
+    const missing: { name: string; version: string }[] = [];
 
     uniquePackages.forEach((packageInfo) => {
       const key = getPackageVersionKey(packageInfo.name, packageInfo.version);
@@ -336,7 +351,7 @@ class SecurityService {
     });
 
     for (const chunk of chunkArray(missing, 100)) {
-      let data;
+      let data: { results: { vulns?: { id: string }[] }[] };
       try {
         data = await this.network.json(OSV_QUERY_BATCH_URL, {
           method: 'POST',
@@ -409,9 +424,9 @@ class SecurityService {
   }
 
   async getOsvVulnerabilityDetails(ids, pendingDetails = new Map()) {
-    const uniqueIds = [...new Set(ids || [])];
-    const details = [];
-    const errors = [];
+    const uniqueIds = [...new Set<string>(ids || [])];
+    const details: { id: string }[] = [];
+    const errors: string[] = [];
 
     await Promise.all(
       uniqueIds.map(async (id) => {
@@ -445,7 +460,7 @@ class SecurityService {
     return { details, errors };
   }
 
-  async getThreatIntelForCves(cves, onProgress) {
+  async getThreatIntelForCves(cves: string[], onProgress?: (pending: string[]) => void) {
     const uniqueCves = [...new Set((cves || []).filter(isCveId))];
     if (!uniqueCves.length) {
       return {
@@ -477,7 +492,7 @@ class SecurityService {
 
   async getEpssScores(cves) {
     const result = new Map();
-    const missing = [];
+    const missing: string[] = [];
     (cves || []).forEach((cve) => {
       if (this.epssCache.has(cve)) {
         result.set(cve, this.epssCache.get(cve));
@@ -536,7 +551,7 @@ class SecurityService {
 
   async getSsvcDecisionPoints(cves) {
     const result = new Map();
-    const missing = [];
+    const missing: string[] = [];
     (cves || []).forEach((cve) => {
       if (this.ssvcCache.has(cve)) {
         result.set(cve, this.ssvcCache.get(cve));
@@ -688,7 +703,7 @@ function getTransitiveOsvVulnerabilities(lockInfo, dependency, osvResult) {
 }
 
 function collectLockTreePackages(root, lockInfo) {
-  const packages = [];
+  const packages: { name: string; version: string }[] = [];
   const seenPaths = new Set();
   collectLockTreePackage(root, lockInfo, packages, seenPaths);
   return packages;
@@ -725,7 +740,9 @@ function collectTransitiveAdvisories(
   source,
   getAdvisories,
   getAdvisoryKey,
-  includeAdvisory = () => true
+  includeAdvisory: (
+    advisory: ReturnType<typeof normalizeAdvisory> & { auditError?: string }
+  ) => boolean = () => true
 ) {
   if (!dependency.lockPath || !lockInfo?.paths || !source) {
     return [];
@@ -736,7 +753,7 @@ function collectTransitiveAdvisories(
     return [];
   }
 
-  const vulnerabilities = [];
+  const vulnerabilities: ReturnType<typeof normalizeAdvisory>[] = [];
   const seenPaths = new Set();
   const seenAdvisories = new Set();
   const visit = (packageInfo) => {
@@ -835,7 +852,7 @@ function normalizeOsvSeverity(vulnerability) {
 
   const severity = Array.isArray(vulnerability.severity) ? vulnerability.severity[0] : undefined;
   if (severity?.score) {
-    const score = Number.parseFloat(String(severity.score).split('/').at(-1));
+    const score = Number.parseFloat(String(severity.score).split('/').at(-1) || '');
     if (Number.isFinite(score)) {
       if (score >= 9) {
         return 'critical';
@@ -880,7 +897,7 @@ function getOsvAffectedRanges(affected) {
 
 function getOsvFixedVersions(affected) {
   const ranges = Array.isArray(affected.ranges) ? affected.ranges : [];
-  const fixed = [];
+  const fixed: string[] = [];
   ranges.forEach((range) => {
     (Array.isArray(range.events) ? range.events : []).forEach((event) => {
       if (event.fixed) {
@@ -993,7 +1010,7 @@ function normalizeSsvcEntry(entry) {
 }
 
 function collectCvesFromSecurityResults(...results) {
-  const cves = [];
+  const cves: string[] = [];
   results.forEach((result) => {
     if (!result) {
       return;
@@ -1006,7 +1023,7 @@ function collectCvesFromSecurityResults(...results) {
 }
 
 function collectCvesFromAdvisories(advisories) {
-  const cves = [];
+  const cves: string[] = [];
   (advisories || []).forEach((advisory) => {
     cves.push(...normalizeCves(advisory.cves || advisory.aliases || advisory.id || []));
   });
@@ -1015,9 +1032,9 @@ function collectCvesFromAdvisories(advisories) {
 
 function buildSecuritySignals(advisories, threatIntel) {
   const cves = collectCvesFromAdvisories(advisories);
-  const kev = [];
-  const epss = [];
-  const ssvc = [];
+  const kev: ReturnType<typeof normalizeKevEntry>[] = [];
+  const epss: ReturnType<typeof normalizeEpss>[] = [];
+  const ssvc: ReturnType<typeof normalizeSsvcEntry>[] = [];
 
   cves.forEach((cve) => {
     const kevEntry = threatIntel?.kev ? threatIntel.kev.get(cve) : null;
@@ -1053,8 +1070,8 @@ function getMaxSeverity(vulnerabilities) {
   }, 'info');
 }
 
-function chunkArray(items, size) {
-  const chunks = [];
+function chunkArray<T>(items: T[], size: number) {
+  const chunks: T[][] = [];
   for (let index = 0; index < items.length; index += size) {
     chunks.push(items.slice(index, index + size));
   }
@@ -1069,6 +1086,4 @@ function reportOptionalSecurityFailure(context, error) {
   console.warn(`[npm-dependency-manager] ${context}: ${getErrorMessage(error)}`);
 }
 
-module.exports = {
-  SecurityService
-};
+export { SecurityService };

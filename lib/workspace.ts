@@ -1,11 +1,18 @@
-const path = require('node:path');
-const { resolveLockDependency } = require('./lock-dependency');
-const { createCycloneDxSbom, createSpdxSbom } = require('./sbom');
+import type { LockInfo, LockPackage, Manifest, Project, Ranges } from './types';
+
+import path = require('node:path');
+
+import { resolveLockDependency } from './lock-dependency';
+import { createCycloneDxSbom, createSpdxSbom } from './sbom';
 
 const ALL_PROJECTS = 'workspace:all';
 
-async function mapLimited(items, limit, mapper) {
-  const results = [];
+async function mapLimited<T, U>(
+  items: T[],
+  limit: number,
+  mapper: (item: T, index: number) => Promise<U>
+): Promise<U[]> {
+  const results: U[] = [];
   let next = 0;
   async function worker() {
     while (next < items.length) {
@@ -19,12 +26,12 @@ async function mapLimited(items, limit, mapper) {
 
 // Restrict a shared npm lockfile to the graph reachable from this manifest.
 // A package installed inside the workspace takes precedence over a hoisted one.
-function scopedLock(lock, directory, manifest) {
+function scopedLock(lock: LockInfo, directory: string | undefined, manifest: Manifest): LockInfo {
   const paths = new Map();
   const packages = new Map();
   const scope = { ...lock, workspacePath: directory };
-  const queue = [];
-  function include(parent, deps) {
+  const queue: LockPackage[] = [];
+  function include(parent: string, deps?: Ranges) {
     for (const name of Object.keys(deps || {})) {
       const item = resolveLockDependency(parent, name, scope);
       if (!item || paths.has(item.path)) continue;
@@ -44,7 +51,10 @@ function scopedLock(lock, directory, manifest) {
   return { ...scope, paths, packages, packageCount: paths.size };
 }
 
-function projectLock(project, ancestors) {
+function projectLock(
+  project: Omit<Project, 'label'>,
+  ancestors: Pick<Project, 'lockInfo' | 'packageJsonPath'>[]
+): LockInfo {
   const { lockInfo, packageJson, packageJsonPath } = project;
   if (lockInfo.exists || lockInfo.error || lockInfo.packageManager.id !== 'npm') return lockInfo;
   for (const ancestor of ancestors) {
@@ -58,7 +68,7 @@ function projectLock(project, ancestors) {
   return lockInfo;
 }
 
-async function createWorkspaceArchive(projects, format, toolVersion) {
+async function createWorkspaceArchive(projects: Project[], format: string, toolVersion: string) {
   const JSZip = require('jszip');
   const zip = new JSZip();
   const generate = format === 'spdx' ? createSpdxSbom : createCycloneDxSbom;
@@ -72,4 +82,4 @@ async function createWorkspaceArchive(projects, format, toolVersion) {
   return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
 }
 
-module.exports = { scopedLock, ALL_PROJECTS, mapLimited, projectLock, createWorkspaceArchive };
+export { ALL_PROJECTS, createWorkspaceArchive, mapLimited, projectLock, scopedLock };

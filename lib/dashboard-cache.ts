@@ -1,13 +1,27 @@
-const { createHash } = require('node:crypto');
+import type { Dependency } from './types';
+
+interface Preview {
+  latestVersion: string;
+  description: string;
+  license: string;
+  cachedAt: number;
+  previousRisk: boolean;
+}
+
+import { createHash } from 'node:crypto';
+
 const CACHE_KEY = 'npm.listCache.v1';
 const LIMIT = 2000;
 const MAX_AGE = 30 * 24 * 60 * 60 * 1000;
 
 class DashboardCache {
-  constructor(storage, selectedProject) {
+  entries: Map<string, Preview>;
+  selectedProject: () => string | undefined;
+  storage: import('vscode').Memento;
+  constructor(storage: import('vscode').Memento, selectedProject: () => string | undefined) {
     this.selectedProject = selectedProject;
     this.storage = storage;
-    const saved = storage?.get(CACHE_KEY);
+    const saved = storage?.get<[string, Preview][]>(CACHE_KEY);
     this.entries = new Map(
       Array.isArray(saved)
         ? saved
@@ -22,7 +36,7 @@ class DashboardCache {
     );
   }
   // A transitive warning for one workspace must not be reused in a sibling project.
-  key(row) {
+  key(row: Dependency) {
     const identity = [
       row.projectPath || this.selectedProject(),
       row.name,
@@ -31,7 +45,7 @@ class DashboardCache {
     return createHash('sha256').update(JSON.stringify(identity)).digest('hex');
   }
 
-  preview(row) {
+  preview(row: Dependency): Dependency {
     const old = this.entries.get(this.key(row));
     if (!old || Date.now() - old.cachedAt >= MAX_AGE) return row;
     return {
@@ -43,7 +57,7 @@ class DashboardCache {
       previousRisk: old.previousRisk
     };
   }
-  async save(rows) {
+  async save(rows: Dependency[]) {
     let changed = false;
     for (const row of rows) {
       if (!row.latestVersion || row.registryError || row.cachedAt) continue;
@@ -57,22 +71,26 @@ class DashboardCache {
         cachedAt: Date.now(),
         previousRisk:
           row.auditStatus === 'vulnerable' ||
-          row.transitiveVulnerabilityCount > 0 ||
+          (row.transitiveVulnerabilityCount ?? 0) > 0 ||
           (row.auditStatus === 'unknown' && Boolean(old?.previousRisk))
       });
       changed = true;
     }
-    while (this.entries.size > LIMIT) this.entries.delete(this.entries.keys().next().value);
+    for (const key of this.entries.keys()) {
+      if (this.entries.size <= LIMIT) break;
+      this.entries.delete(key);
+    }
     if (changed) await this.storage?.update(CACHE_KEY, [...this.entries]);
   }
 }
 
-function markVersionDifferences(rows) {
-  const groups = new Map();
+function markVersionDifferences(rows: Dependency[]) {
+  const groups = new Map<string, Dependency[]>();
   for (const row of rows) {
     if (!row.projectPath) continue;
-    if (!groups.has(row.name)) groups.set(row.name, []);
-    groups.get(row.name).push(row);
+    const group = groups.get(row.name) ?? [];
+    group.push(row);
+    groups.set(row.name, group);
   }
   let count = 0;
   for (const group of groups.values()) {
@@ -95,4 +113,4 @@ function markVersionDifferences(rows) {
   return count;
 }
 
-module.exports = { DashboardCache, markVersionDifferences };
+export { DashboardCache, markVersionDifferences };

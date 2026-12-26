@@ -1,10 +1,24 @@
-const { t } = require('./l10n');
-const path = require('node:path');
-const { randomUUID } = require('node:crypto');
-const semver = require('semver');
-const { createPackageInstallArguments, createPackageInstallCommand } = require('./package-manager');
+import type { RegistryVersions, UpdateCache } from './types';
 
-function getUpdateTargets(registry, range) {
+interface UpdateHost {
+  getContext(name: string, path: string, cache?: UpdateCache): Promise<UpdateContext>;
+  getRegistry(name: string): Promise<RegistryVersions>;
+  refresh(): Promise<void>;
+}
+
+import type * as api from 'vscode';
+import { t } from './l10n';
+import type { Dependency, UpdateContext, UpdateResult, UpdateSnapshot } from './types';
+
+import path = require('node:path');
+
+import { randomUUID } from 'node:crypto';
+
+import semver = require('semver');
+
+import { createPackageInstallArguments, createPackageInstallCommand } from './package-manager';
+
+function getUpdateTargets(registry: RegistryVersions, range: string) {
   const versions = Object.keys(registry.versions || {})
     .filter((version) => semver.valid(version))
     .sort(semver.rcompare);
@@ -15,7 +29,7 @@ function getUpdateTargets(registry, range) {
   };
 }
 
-function isRegistryDependency(name, range) {
+function isRegistryDependency(name: string, range: string) {
   return (
     /^(?:@[a-z0-9._-]+\/)?[a-z0-9][a-z0-9._-]*$/i.test(name) &&
     typeof range === 'string' &&
@@ -23,21 +37,22 @@ function isRegistryDependency(name, range) {
   );
 }
 
-function canBatchUpdate(entry) {
+function canBatchUpdate(entry: Dependency) {
   const current = entry.resolvedVersion || entry.currentVersion;
   return (
     isRegistryDependency(entry.name, entry.currentVersion) &&
     Boolean(semver.valid(current)) &&
+    entry.latestVersion !== undefined &&
     Boolean(semver.valid(entry.latestVersion)) &&
     semver.gt(entry.latestVersion, current)
   );
 }
 
-function snapshot(context) {
+function snapshot(context: UpdateContext): UpdateSnapshot {
   return { range: context.range, resolvedVersion: context.resolvedVersion || '' };
 }
 
-function describeSnapshot(value) {
+function describeSnapshot(value?: UpdateSnapshot) {
   if (!value) return t('unavailable');
   return value.resolvedVersion
     ? `${value.resolvedVersion} (package.json: ${value.range})`
@@ -45,11 +60,15 @@ function describeSnapshot(value) {
 }
 
 // Register before executeTask: a short-lived process can finish before its promise resolves.
-function executeUpdateTask(vscode, task, pending = new Set()) {
-  return new Promise((resolve, reject) => {
-    const listeners = [];
+function executeUpdateTask(
+  vscode: typeof api,
+  task: api.Task,
+  pending = new Set<api.Disposable>()
+) {
+  return new Promise<number | undefined>((resolve, reject) => {
+    const listeners: api.Disposable[] = [];
     let settled = false;
-    const finish = (error, exitCode) => {
+    const finish = (error: unknown, exitCode?: number) => {
       if (settled) return;
       settled = true;
       for (const listener of listeners) listener.dispose();
@@ -58,7 +77,7 @@ function executeUpdateTask(vscode, task, pending = new Set()) {
       else resolve(exitCode);
     };
     const disposable = { dispose: () => finish(null, undefined) };
-    const matches = (event) =>
+    const matches = (event: api.TaskEndEvent) =>
       event.execution.task.definition.updateId === task.definition.updateId;
     pending.add(disposable);
     listeners.push(
@@ -81,7 +100,14 @@ function executeUpdateTask(vscode, task, pending = new Set()) {
 }
 
 class DependencyUpdater {
-  constructor(vscode, host, onChange) {
+  busy: boolean;
+  disposed: boolean;
+  host: UpdateHost;
+  onChange: () => void;
+  pending: Set<api.Disposable>;
+  results: Map<string, UpdateResult>;
+  vscode: typeof api;
+  constructor(vscode: typeof api, host: UpdateHost, onChange: () => void) {
     this.vscode = vscode;
     this.host = host;
     this.onChange = onChange;
@@ -96,20 +122,20 @@ class DependencyUpdater {
     for (const disposable of this.pending) disposable.dispose();
   }
 
-  getState(packageJsonPath) {
-    return { updateBusy: this.busy, updateResult: this.results.get(packageJsonPath) || null };
+  getState(packageJsonPath?: string) {
+    return { updateBusy: this.busy, updateResult: this.results.get(packageJsonPath || '') || null };
   }
 
-  publish(result) {
+  publish(result?: UpdateResult) {
     if (this.disposed) return;
     if (result) this.results.set(result.packageJsonPath, result);
     this.onChange();
   }
 
-  async chooseVersion(context, registry) {
+  async chooseVersion(context: UpdateContext, registry: RegistryVersions) {
     const { vscode } = this;
     const targets = getUpdateTargets(registry, context.range);
-    const choices = [];
+    const choices: (api.QuickPickItem & { version?: string; custom?: boolean })[] = [];
     if (targets.wanted)
       choices.push({
         label: t('Latest within declared range'),
@@ -159,7 +185,7 @@ class DependencyUpdater {
     return version;
   }
 
-  async run(name, packageJsonPath) {
+  async run(name: string, packageJsonPath: string) {
     const { vscode } = this;
     if (this.busy) {
       vscode.window.showInformationMessage(t('A dependency update is already in progress.'));
@@ -216,7 +242,7 @@ class DependencyUpdater {
           t('package.json or the package manager changed. Choose the update target again.')
         );
       }
-      const result = {
+      const result: UpdateResult = {
         name,
         packageJsonPath,
         targetVersion: version,
@@ -228,14 +254,16 @@ class DependencyUpdater {
       await this.execute(context, specifier, result);
     } catch (error) {
       if (!this.disposed)
-        vscode.window.showErrorMessage(t('Dependency update: {0}', error.message || error));
+        vscode.window.showErrorMessage(
+          t('Dependency update: {0}', error instanceof Error ? error.message : String(error))
+        );
     } finally {
       this.busy = false;
       this.publish();
     }
   }
 
-  async runBatch(entries) {
+  async runBatch(entries: (Dependency & { packageJsonPath: string })[]) {
     const { vscode } = this;
     if (this.busy || this.disposed || !entries.length) return;
     this.busy = true;
@@ -249,13 +277,17 @@ class DependencyUpdater {
         new Error(
           t('package.json or the package manager changed. Choose the update target again.')
         );
-      const groups = new Map();
+      type Group = {
+        context: UpdateContext;
+        items: { context: UpdateContext; specifier: string; line: string }[];
+      };
+      const groups = new Map<string, Group>();
       const seen = new Set();
       const cache = new Map();
       for (const entry of entries) {
         const { name, packageJsonPath, type, latestVersion } = entry;
         const id = JSON.stringify([packageJsonPath, name]);
-        if (seen.has(id) || !canBatchUpdate(entry)) throw changed();
+        if (!latestVersion || seen.has(id) || !canBatchUpdate(entry)) throw changed();
         seen.add(id);
         const context = await this.host.getContext(name, packageJsonPath, cache);
         if (
@@ -268,14 +300,15 @@ class DependencyUpdater {
         const manifest = registry.versions?.[latestVersion];
         if (registry.latestVersion !== latestVersion || !manifest) throw changed();
         const key = JSON.stringify([packageJsonPath, type]);
-        if (!groups.has(key)) groups.set(key, { context, items: [] });
+        const group: Group = groups.get(key) ?? { context, items: [] };
+        groups.set(key, group);
         const warnings = [
           manifest.engines?.node ? t('Required Node.js: {0}', manifest.engines.node) : '',
           manifest.deprecated ? t('Deprecated: {0}', manifest.deprecated) : ''
         ].filter(Boolean);
         const from = context.resolvedVersion || context.range;
         const major = semver.major(latestVersion) > semver.major(from) ? t('Major update') : '';
-        groups.get(key).items.push({
+        group.items.push({
           context,
           specifier: `${name}@${latestVersion}`,
           line: [`${name}: ${from} → ${latestVersion}`, major, ...warnings]
@@ -345,7 +378,7 @@ class DependencyUpdater {
             'Batch update stopped. Completed {0} of {1}. {2}',
             completed,
             entries.length,
-            error.message || error
+            error instanceof Error ? error.message : String(error)
           )
         );
     } finally {
@@ -354,7 +387,10 @@ class DependencyUpdater {
           await this.host.refresh();
         } catch (error) {
           vscode.window.showWarningMessage(
-            t('Dependency information could not be refreshed: {0}', error.message || error)
+            t(
+              'Dependency information could not be refreshed: {0}',
+              error instanceof Error ? error.message : String(error)
+            )
           );
         }
       }
@@ -363,7 +399,7 @@ class DependencyUpdater {
     }
   }
 
-  async launch(context, specifiers) {
+  async launch(context: UpdateContext, specifiers: string[]) {
     const { vscode } = this;
     const { executable, args } = createPackageInstallArguments(
       context.packageManager,
@@ -387,14 +423,14 @@ class DependencyUpdater {
     return executeUpdateTask(vscode, task, this.pending);
   }
 
-  async execute(context, specifier, result) {
+  async execute(context: UpdateContext, specifier: string, result: UpdateResult) {
     const { vscode } = this;
-    let exitCode;
-    let launchError;
+    let exitCode: number | undefined;
+    let launchError: string | undefined;
     try {
       exitCode = await this.launch(context, [specifier]);
     } catch (error) {
-      launchError = error.message || String(error);
+      launchError = error instanceof Error ? error.message : String(error);
     }
     if (this.disposed) return;
     result.exitCode = exitCode;
@@ -414,7 +450,10 @@ class DependencyUpdater {
     try {
       result.after = snapshot(await this.host.getContext(result.name, result.packageJsonPath));
     } catch (error) {
-      result.readError = t('Could not read updated files: {0}', error.message || error);
+      result.readError = t(
+        'Could not read updated files: {0}',
+        error instanceof Error ? error.message : String(error)
+      );
     }
     this.publish({ ...result, refreshing: true });
     try {
@@ -422,7 +461,7 @@ class DependencyUpdater {
     } catch (error) {
       result.refreshError = t(
         'Dependency information could not be refreshed: {0}',
-        error.message || error
+        error instanceof Error ? error.message : String(error)
       );
     }
     if (this.disposed) return;
@@ -435,4 +474,4 @@ class DependencyUpdater {
   }
 }
 
-module.exports = { canBatchUpdate, DependencyUpdater, executeUpdateTask, getUpdateTargets };
+export { canBatchUpdate, DependencyUpdater, executeUpdateTask, getUpdateTargets };

@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { SecurityService } = require('../lib/security');
-const { NetworkClient } = require('../lib/network');
+const { SecurityService } = require('../out/lib/security');
+const { NetworkClient } = require('../out/lib/network');
 
 test('監査とOSVのキャンセルを取得失敗としてキャッシュしない', async (t) => {
   const signals = [];

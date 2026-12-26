@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createCycloneDxSbom, createSpdxSbom, resolveLockDependency } = require('../lib/sbom');
+const { createCycloneDxSbom, createSpdxSbom, resolveLockDependency } = require('../out/lib/sbom');
 
 test('CycloneDXとSPDXは中間階層の依存を選び、別サブツリーを直接依存として扱わない', () => {
   const parent = {

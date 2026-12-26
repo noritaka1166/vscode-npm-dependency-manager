@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { normalizeRepositoryUrl } = require('../lib/repository');
+const { normalizeRepositoryUrl } = require('../out/lib/repository');
 
 test('npm の一般的な repository URL を外部ブラウザ用の HTTPS URL に正規化できる', () => {
   const cases = [

@@ -4,7 +4,7 @@ const {
   DependencyUpdater,
   executeUpdateTask,
   getUpdateTargets
-} = require('../lib/dependency-update');
+} = require('../out/lib/dependency-update');
 
 const registry = {
   latestVersion: '2.0.0',
@@ -297,7 +297,7 @@ test('拡張機能の終了時はイベント購読を破棄し結果通知を�
 });
 
 test('日本語のコピー選択では更新タスクを起動しない', async (ctx) => {
-  const { configureL10n } = require('../lib/l10n');
+  const { configureL10n } = require('../out/lib/l10n');
   const ja = require('../l10n/bundle.l10n.ja.json');
   configureL10n({ t: (key) => ja[key] ?? key });
   ctx.after(() => configureL10n(undefined));

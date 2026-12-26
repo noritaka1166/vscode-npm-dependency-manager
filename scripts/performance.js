@@ -115,8 +115,8 @@ async function main() {
     await page.addStyleTag({ path: 'media/styles.css' });
     for (const path of [
       'node_modules/dompurify/dist/purify.min.js',
-      'media/dependency-search.js',
-      'media/main.js'
+      'out/media/dependency-search.js',
+      'out/media/main.js'
     ]) {
       await page.addScriptTag({ path });
     }

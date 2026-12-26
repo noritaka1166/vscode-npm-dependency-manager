@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createDependencyReportCsv } = require('../lib/dependency-report');
+const { createDependencyReportCsv } = require('../out/lib/dependency-report');
 
 test('依存関係レポートを UTF-8 BOM 付き CSV に変換する', () => {
   const csv = createDependencyReportCsv([

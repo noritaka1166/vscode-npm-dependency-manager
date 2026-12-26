@@ -1,12 +1,15 @@
 // Shared by the dashboard script and the extension host (sidebar and CSV).
-function filterDependencyEntries(entries, searchQuery) {
+function filterDependencyEntries<T extends import('../lib/types').Dependency>(
+  entries: T[],
+  searchQuery: string
+): T[] {
   const query = String(searchQuery || '')
     .trim()
     .toLowerCase();
   if (!query) return entries;
 
   const terms = query.split(/\s+/);
-  const isAdvisoryId = (term) => /^(?:cve-\d{4}-\d{4,}|ghsa-\w{4}-\w{4}-\w{4})$/.test(term);
+  const isAdvisoryId = (term: string) => /^(?:cve-\d{4}-\d{4,}|ghsa-\w{4}-\w{4}-\w{4})$/.test(term);
   const ids = terms.filter(isAdvisoryId);
   const words = terms.filter((term) => !isAdvisoryId(term));
 

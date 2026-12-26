@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { packageCopyItems, copyPackageInfo } = require('../lib/package-copy');
+const { packageCopyItems, copyPackageInfo } = require('../out/lib/package-copy');
 
 const dependency = {
   name: '@scope/tool',

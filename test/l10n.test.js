@@ -21,10 +21,10 @@ test('日本語の翻訳と置換パラメーターが揃っている', () => {
     assert.deepEqual(params(value), params(key), key);
   }
   for (const file of [
-    'extension.js',
-    'lib/dependency-update.js',
-    'lib/package-copy.js',
-    'media/main.js'
+    'extension.ts',
+    'lib/dependency-update.ts',
+    'lib/package-copy.ts',
+    'media/main.ts'
   ]) {
     const source = fs.readFileSync(path.resolve(__dirname, '..', file), 'utf8');
     for (const [, key] of source.matchAll(/\bt\(\s*'([^']+)'/g))

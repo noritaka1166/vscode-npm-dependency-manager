@@ -8,9 +8,10 @@
   "files": {
     "ignoreUnknown": true,
     "includes": [
-      "extension.js",
-      "lib/**/*.js",
-      "media/**/*.{js,css}",
+      "extension.ts",
+      "tsconfig*.json",
+      "lib/**/*.ts",
+      "media/**/*.{ts,css}",
       "scripts/**/*.js",
       "test/**/*.js",
       "package.json",

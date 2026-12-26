@@ -1,6 +1,11 @@
 (() => {
   const vscode = acquireVsCodeApi();
-  const app = document.getElementById('app');
+  function requiredElement(id: string) {
+    const element = document.getElementById(id);
+    if (!element) throw new Error(`Missing dashboard element: ${id}`);
+    return element;
+  }
+  const app = requiredElement('app');
   const messages = app.dataset?.l10n ? JSON.parse(decodeURIComponent(app.dataset.l10n)) : {};
   function t(message, ...args) {
     if (!Object.hasOwn(messages, message) && !args.length) return message;
@@ -45,11 +50,11 @@
   const defaultVisibleColumns = ['current', 'latest', 'update', 'risk', 'action'];
   const compactView = window.matchMedia?.('(max-width: 820px)');
   const renderedRows = new Map();
-  const selectedUpdates = new Set();
+  const selectedUpdates = new Set<number>();
   const batchIndices = new Map();
-  let searchTimer;
-  let loadTimer;
-  let responseTimer;
+  let searchTimer: ReturnType<typeof setTimeout>;
+  let loadTimer: ReturnType<typeof setTimeout>;
+  let responseTimer: ReturnType<typeof setTimeout>;
   let listScrollTop = 0;
   let showingDetail = false;
   const filterDefaults = {
@@ -81,7 +86,7 @@
       ['current', t('Up to date')]
     ]
   };
-  let state = {
+  let state: import('../lib/types').DashboardState = {
     packageFiles: [],
     selectedPackageJson: '',
     filter: persistedState.filter || 'all',
@@ -171,7 +176,12 @@
         if (state.isLoading) monitorLoad();
       } catch (error) {
         reportWebviewFallback('Dashboard rendering failed', error);
-        renderError(t('Could not display dependencies: {0}', error.message));
+        renderError(
+          t(
+            'Could not display dependencies: {0}',
+            error instanceof Error ? error.message : String(error)
+          )
+        );
       }
     }
 
@@ -181,13 +191,13 @@
 
     if (message.type === 'updateState') {
       state.updateBusy = message.updateBusy;
-      const toggle = document.getElementById('offlineButton');
+      const toggle = document.getElementById('offlineButton') as HTMLButtonElement;
       if (toggle) toggle.disabled = Boolean(state.updateBusy);
       syncBatch();
       state.updateResult = message.updateResult;
       const status = document.getElementById('updateStatus');
       if (status) status.innerHTML = DOMPurify.sanitize(renderUpdateStatus());
-      document.querySelectorAll('[data-update-package]').forEach((button) => {
+      document.querySelectorAll<HTMLButtonElement>('[data-update-package]').forEach((button) => {
         button.disabled = Boolean(state.updateBusy);
       });
     }
@@ -309,15 +319,18 @@
         <div id="dependencyTable">${renderDependencyContent(visibleDependencies)}</div>
       </section>
     `);
-    document.getElementById('packageSelect').addEventListener('change', (event) => {
+    requiredElement('packageSelect').addEventListener('change', (event) => {
       clearTimeout(searchTimer);
       sendFilters();
-      vscode.postMessage({ type: 'selectPackageJson', path: event.target.value });
+      vscode.postMessage({
+        type: 'selectPackageJson',
+        path: (event.target as HTMLInputElement | HTMLSelectElement).value
+      });
     });
-    document.getElementById('offlineButton').addEventListener('click', () => {
+    requiredElement('offlineButton').addEventListener('click', () => {
       vscode.postMessage({ type: 'setOffline', enabled: !state.offline });
     });
-    document.getElementById('refreshAllButton').addEventListener('click', () => {
+    requiredElement('refreshAllButton').addEventListener('click', () => {
       clearTimeout(searchTimer);
       sendFilters();
       vscode.postMessage({ type: state.isLoading ? 'stopLoading' : 'refreshAll' });
@@ -325,15 +338,16 @@
     for (const [id, type] of [
       ['exportCsvButton', 'exportCsv'],
       ['exportSbomButton', 'exportSbom']
-    ]) {
-      document.getElementById(id).addEventListener('click', () => {
+    ] as const) {
+      requiredElement(id).addEventListener('click', () => {
         clearTimeout(searchTimer);
         sendFilters();
-        document.querySelector('.exportPicker').open = false;
+        const menu = document.querySelector<HTMLDetailsElement>('.exportPicker');
+        if (menu) menu.open = false;
         vscode.postMessage({ type });
       });
     }
-    document.querySelectorAll('[data-quick-view]').forEach((button) => {
+    document.querySelectorAll<HTMLButtonElement>('[data-quick-view]').forEach((button) => {
       button.addEventListener('click', () => {
         const view = button.dataset.quickView;
         setViewFilters({
@@ -343,33 +357,34 @@
         });
       });
     });
-    document.querySelectorAll('[data-view-filter]').forEach((select) => {
+    document.querySelectorAll<HTMLSelectElement>('[data-view-filter]').forEach((select) => {
       select.addEventListener('change', () =>
-        setViewFilters({ [select.dataset.viewFilter]: select.value })
+        setViewFilters({ [select.dataset.viewFilter as keyof typeof filterChoices]: select.value })
       );
     });
-    document.getElementById('filtersPanel').addEventListener('toggle', (event) => {
-      state.filtersOpen = event.currentTarget.open;
+    requiredElement('filtersPanel').addEventListener('toggle', (event) => {
+      state.filtersOpen = (event.currentTarget as HTMLDetailsElement).open;
       persistViewState();
     });
-    document.getElementById('activeFilters').addEventListener('click', handleFilterClear);
-    document.getElementById('dependencyTable').addEventListener('click', handleFilterClear);
-    document.getElementById('sortSelect').addEventListener('change', (event) => {
-      state.sortBy = event.target.value;
+    requiredElement('activeFilters').addEventListener('click', handleFilterClear);
+    requiredElement('dependencyTable').addEventListener('click', handleFilterClear);
+    requiredElement('sortSelect').addEventListener('change', (event) => {
+      state.sortBy = (event.target as HTMLInputElement | HTMLSelectElement).value;
       persistViewState();
       updateDependencyTable();
     });
-    document
-      .getElementById('searchInput')
-      .addEventListener('input', (event) =>
-        setViewFilters({ searchQuery: event.target.value }, true)
-      );
-    document.getElementById('searchInput').addEventListener('keydown', (event) => {
+    requiredElement('searchInput').addEventListener('input', (event) =>
+      setViewFilters(
+        { searchQuery: (event.target as HTMLInputElement | HTMLSelectElement).value },
+        true
+      )
+    );
+    requiredElement('searchInput').addEventListener('keydown', (event) => {
       if (event.key === 'Escape') setViewFilters({ searchQuery: '' });
     });
     document.getElementById('batchAll')?.addEventListener('change', (event) => {
       selectedUpdates.clear();
-      if (event.target.checked)
+      if ((event.target as HTMLInputElement).checked)
         for (const entry of getVisibleDependencies())
           if (batchIndices.has(entry)) selectedUpdates.add(batchIndices.get(entry));
       syncBatch();
@@ -383,10 +398,10 @@
         packageJsonPath: state.selectedPackageJson
       });
     });
-    document.getElementById('dependencyTable').addEventListener('change', (event) => {
-      const value = event.target.dataset.batchIndex;
+    requiredElement('dependencyTable').addEventListener('change', (event) => {
+      const value = (event.target as HTMLElement).dataset.batchIndex;
       if (value === undefined) return;
-      if (event.target.checked) selectedUpdates.add(Number(value));
+      if ((event.target as HTMLInputElement).checked) selectedUpdates.add(Number(value));
       else selectedUpdates.delete(Number(value));
       syncBatch();
     });
@@ -447,7 +462,7 @@
     const keys = getActiveFilters();
     if (!keys.length) return '';
     const chips = keys.map((key) => {
-      let label;
+      let label: string;
       if (key === 'searchQuery') {
         label = t('Search: {0}', state[key]);
       } else if (key === 'licenseFilter') {
@@ -463,7 +478,7 @@
   }
 
   function handleFilterClear(event) {
-    const button = event.target.closest('button');
+    const button = (event.target as Element).closest('button');
     if (button?.hasAttribute('data-clear-all')) {
       setViewFilters({ ...filterDefaults });
       document.getElementById('searchInput')?.focus();
@@ -486,21 +501,27 @@
   function sendFilters() {
     vscode.postMessage({
       type: 'setFilters',
-      filters: Object.fromEntries(Object.keys(filterDefaults).map((key) => [key, state[key]]))
+      filters: {
+        filter: state.filter,
+        riskFilter: state.riskFilter,
+        updateFilter: state.updateFilter,
+        licenseFilter: state.licenseFilter,
+        searchQuery: state.searchQuery
+      }
     });
   }
 
   function updateFilterControls() {
-    const search = document.getElementById('searchInput');
+    const search = document.getElementById('searchInput') as HTMLInputElement;
     if (search && search.value !== state.searchQuery) search.value = state.searchQuery;
-    document.querySelectorAll('[data-view-filter]').forEach((select) => {
-      select.value = state[select.dataset.viewFilter];
+    document.querySelectorAll<HTMLSelectElement>('[data-view-filter]').forEach((select) => {
+      select.value = state[select.dataset.viewFilter as keyof typeof filterChoices];
     });
     const chips = document.getElementById('activeFilters');
     if (chips) chips.innerHTML = DOMPurify.sanitize(renderActiveFilters());
     const count = document.getElementById('filterCount');
-    if (count) count.textContent = getActiveFilters().length || '';
-    document.querySelectorAll('[data-quick-view]').forEach((button) => {
+    if (count) count.textContent = String(getActiveFilters().length || '');
+    document.querySelectorAll<HTMLButtonElement>('[data-quick-view]').forEach((button) => {
       const expected = {
         ...filterDefaults,
         updateFilter: button.dataset.quickView === 'updates' ? 'update' : 'all',
@@ -515,8 +536,8 @@
 
   document.addEventListener('click', (event) => {
     for (const selector of ['.exportPicker', '.columnPicker']) {
-      if (!event.target.closest(selector)) {
-        const menu = document.querySelector(selector);
+      if (!(event.target as Element).closest(selector)) {
+        const menu = document.querySelector<HTMLDetailsElement>(selector);
         if (menu) menu.open = false;
       }
     }
@@ -524,10 +545,12 @@
 
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
-      const menu = event.target.closest('.exportPicker, .columnPicker');
+      const menu = (event.target as Element).closest<HTMLDetailsElement>(
+        '.exportPicker, .columnPicker'
+      );
       if (menu) {
         menu.open = false;
-        menu.querySelector('summary').focus();
+        menu.querySelector('summary')?.focus();
       }
     }
     if (
@@ -535,9 +558,9 @@
       !event.ctrlKey &&
       !event.metaKey &&
       !event.altKey &&
-      !event.target.closest('input, select, textarea, [contenteditable]')
+      !(event.target as Element).closest('input, select, textarea, [contenteditable]')
     ) {
-      const search = document.getElementById('searchInput');
+      const search = document.getElementById('searchInput') as HTMLInputElement;
       if (search) {
         event.preventDefault();
         search.focus();
@@ -555,12 +578,12 @@
     if (state.message) {
       return `<p class="empty">${escapeHtml(state.message)}</p>`;
     }
-    const notices = [];
+    const notices: string[] = [];
     if (state.hostUnavailable)
       notices.push(
         t('The VS Code extension host did not respond. Select Refresh or reload the window.')
       );
-    else if (state.loadingStopped) notices.push(state.stopReason);
+    else if (state.loadingStopped) notices.push(state.stopReason || '');
     if (state.dependencies.some((entry) => entry.cachedAt)) {
       notices.push(
         t('Previous results are cached. Check the version timestamp before relying on them.')
@@ -588,9 +611,9 @@
     );
   }
 
-  function syncBatch(visible) {
-    const all = document.getElementById('batchAll');
-    const run = document.getElementById('batchRun');
+  function syncBatch(visible?: import('../lib/types').Dependency[]) {
+    const all = document.getElementById('batchAll') as HTMLInputElement;
+    const run = document.getElementById('batchRun') as HTMLButtonElement;
     if (!all || !run) return;
     const eligible = new Set(
       (visible || getVisibleDependencies())
@@ -606,7 +629,7 @@
     run.textContent = state.updateBusy
       ? t('Updating dependency…')
       : t('Update selected ({0})…', count);
-    document.querySelectorAll('[data-batch-index]').forEach((input) => {
+    document.querySelectorAll<HTMLInputElement>('[data-batch-index]').forEach((input) => {
       input.checked = selectedUpdates.has(Number(input.dataset.batchIndex));
       input.disabled = Boolean(state.updateBusy);
     });
@@ -666,15 +689,15 @@
   }
 
   function bindColumnPicker() {
-    document.querySelectorAll('[data-column-toggle]').forEach(bindColumnToggle);
-    document.querySelectorAll('[data-column-preset]').forEach((button) => {
+    document.querySelectorAll<HTMLInputElement>('[data-column-toggle]').forEach(bindColumnToggle);
+    document.querySelectorAll<HTMLButtonElement>('[data-column-preset]').forEach((button) => {
       button.addEventListener('click', () => {
         state.visibleColumns =
           button.dataset.columnPreset === 'all'
             ? tableColumns.map((column) => column.key)
             : [...defaultVisibleColumns];
-        document.querySelectorAll('[data-column-toggle]').forEach((checkbox) => {
-          checkbox.checked = state.visibleColumns.includes(checkbox.dataset.columnToggle);
+        document.querySelectorAll<HTMLInputElement>('[data-column-toggle]').forEach((checkbox) => {
+          checkbox.checked = state.visibleColumns.includes(checkbox.dataset.columnToggle || '');
         });
         handleColumnToggleChange();
       });
@@ -686,9 +709,9 @@
   }
 
   function handleColumnToggleChange() {
-    const selected = [...document.querySelectorAll('[data-column-toggle]:checked')].map(
-      getColumnToggleKey
-    );
+    const selected = [
+      ...document.querySelectorAll<HTMLInputElement>('[data-column-toggle]:checked')
+    ].map(getColumnToggleKey);
     state.visibleColumns = normalizeVisibleColumns(selected);
     persistViewState();
     vscode.postMessage({ type: 'setVisibleColumns', columns: state.visibleColumns });
@@ -700,29 +723,29 @@
     return input.dataset.columnToggle;
   }
 
-  function bindPackageButtons(root = document) {
-    root.querySelectorAll('.name[data-package]').forEach((button) => {
+  function bindPackageButtons(root: ParentNode = document) {
+    root.querySelectorAll<HTMLButtonElement>('.name[data-package]').forEach((button) => {
       button.addEventListener('click', () => {
         if (button.dataset.projectPath) {
           vscode.postMessage({
             type: 'openPackage',
-            name: button.dataset.package,
+            name: button.dataset.package ?? '',
             projectPath: button.dataset.projectPath,
             dependencyType: button.dataset.dependencyType
           });
           return;
         }
         if (document.getElementById('dependencyTable')) listScrollTop = window.scrollY;
-        vscode.postMessage({ type: 'openPackage', name: button.dataset.package });
+        vscode.postMessage({ type: 'openPackage', name: button.dataset.package ?? '' });
       });
     });
 
-    root.querySelectorAll('[data-update-package]').forEach((button) => {
+    root.querySelectorAll<HTMLButtonElement>('[data-update-package]').forEach((button) => {
       button.addEventListener('click', (event) => {
         event.stopPropagation();
         vscode.postMessage({
           type: 'runUpdate',
-          name: button.dataset.updatePackage,
+          name: button.dataset.updatePackage ?? '',
           packageJsonPath: state.selectedPackageJson
         });
       });
@@ -994,7 +1017,7 @@
   }
 
   function applyColumnWidths() {
-    const list = document.querySelector('.list');
+    const list = document.querySelector<HTMLElement>('.list');
     if (!list) {
       return;
     }
@@ -1020,7 +1043,8 @@
       event.preventDefault();
       const key = handle.dataset.columnResize;
       const column = getColumnDefinition(key);
-      let width;
+      if (!column) return;
+      let width: number;
       if (event.key === 'Home') {
         width = column.minWidth;
       } else if (event.key === 'End') {
@@ -1174,14 +1198,17 @@
       </div>
     `);
 
-    document.getElementById('backButton').addEventListener('click', () => {
+    requiredElement('backButton').addEventListener('click', () => {
       vscode.postMessage({ type: 'backToList' });
     });
-    document.getElementById('copyPackageButton').addEventListener('click', () => {
+    requiredElement('copyPackageButton').addEventListener('click', () => {
       vscode.postMessage({ type: 'copyPackageInfo', name: detail.name });
     });
-    document.getElementById('refreshPackageButton').addEventListener('click', (event) => {
-      vscode.postMessage({ type: 'refreshPackage', name: event.currentTarget.dataset.package });
+    requiredElement('refreshPackageButton').addEventListener('click', (event) => {
+      vscode.postMessage({
+        type: 'refreshPackage',
+        name: (event.currentTarget as HTMLElement).dataset.package ?? ''
+      });
     });
     bindPackageButtons();
   }
@@ -1190,7 +1217,7 @@
     app.addEventListener(
       'click',
       (event) => {
-        const link = event.target.closest('a[href]');
+        const link = (event.target as Element).closest<HTMLAnchorElement>('a[href]');
         if (!link || !app.contains(link)) {
           return;
         }
@@ -1321,7 +1348,7 @@
   function renderRisk(dependency) {
     if (dependency.previousRisk && dependency.auditStatus === 'unknown')
       return `<span class="versionWarning">${t('Previously vulnerable • unchecked')}</span>`;
-    const badges = [];
+    const badges: string[] = [];
     if (dependency.deprecated) {
       badges.push(`<span class="badge deprecated">${t('deprecated')}</span>`);
     }
@@ -1386,7 +1413,7 @@
   }
 
   function renderLockFlags(detail) {
-    const flags = [];
+    const flags: string[] = [];
     if (detail.lockDev) {
       flags.push('dev');
     }
@@ -1412,7 +1439,7 @@
       return '';
     }
 
-    const facts = [];
+    const facts: string[] = [];
     if (detail.dependencyPath) {
       facts.push(renderFact(t('Path'), escapeHtml(detail.dependencyPath)));
     }
@@ -1452,7 +1479,7 @@
     const distTags = Object.entries(detail.distTags || {});
     const maintainers = detail.maintainers || [];
     const keywords = detail.keywords || [];
-    const facts = [];
+    const facts: string[] = [];
 
     addTextFact(facts, t('Publisher'), detail.publisher);
     addTextFact(facts, t('Author'), detail.author);
@@ -1813,7 +1840,7 @@
   }
 
   function renderAdvisoryDetails(advisory, kind) {
-    const details = [];
+    const details: string[] = [];
     if (kind === 'transitiveNpm' || (kind === 'osv' && advisory.packageName)) {
       details.push(`<p>${escapeHtml(advisory.title)}</p>`);
     }

@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createPackageInstallCommand, detectPackageManager } = require('../lib/package-manager');
+const { createPackageInstallCommand, detectPackageManager } = require('../out/lib/package-manager');
 
 test('packageManager フィールドを lockfile より優先して検出する', () => {
   const manager = detectPackageManager({ packageManager: 'pnpm@9.15.4' }, [

@@ -23,3 +23,8 @@ scripts/**
 dist/**
 biome.json
 CONTRIBUTING*.md
+extension.ts
+lib/**
+media/*.ts
+tsconfig*.json
+out/**/*.map

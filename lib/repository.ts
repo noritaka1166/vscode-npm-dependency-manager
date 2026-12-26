@@ -1,4 +1,4 @@
-function normalizeRepositoryUrl(repository) {
+function normalizeRepositoryUrl(repository?: string | { url?: string }) {
   const value = typeof repository === 'string' ? repository : repository?.url;
   if (typeof value !== 'string' || !value.trim()) {
     return '';
@@ -34,4 +34,4 @@ function normalizeRepositoryUrl(repository) {
   }
 }
 
-module.exports = { normalizeRepositoryUrl };
+export { normalizeRepositoryUrl };

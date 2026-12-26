@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { getEventListeners } = require('node:events');
-const { NetworkClient } = require('../lib/network');
+const { NetworkClient } = require('../out/lib/network');
 
 function mockFetch(t, handler) {
   const original = global.fetch;

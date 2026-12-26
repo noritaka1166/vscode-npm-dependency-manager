@@ -1,3 +1,5 @@
+import type { Dependency } from './types';
+
 const REPORT_COLUMNS = [
   'Package',
   'Dependency type',
@@ -43,7 +45,7 @@ const FORMULA_PROTECTED_COLUMNS = new Set([
   'Description'
 ]);
 
-function createDependencyReportCsv(dependencies, includeProject = false) {
+function createDependencyReportCsv(dependencies: Dependency[], includeProject = false) {
   const columns = includeProject ? ['Project', ...REPORT_COLUMNS] : REPORT_COLUMNS;
   const header = columns.map((column) => escapeCsvCell(column)).join(',');
   const records = (Array.isArray(dependencies) ? dependencies : []).map((entry) => {
@@ -60,8 +62,9 @@ function createDependencyReportCsv(dependencies, includeProject = false) {
   return `\uFEFF${[header, ...body].join('\r\n')}\r\n`;
 }
 
-function createDependencyRow(dependency) {
-  const source = dependency && typeof dependency === 'object' ? dependency : {};
+function createDependencyRow(dependency: Dependency) {
+  const source: Partial<Dependency> =
+    dependency && typeof dependency === 'object' ? dependency : {};
   return [
     source.name,
     source.type,
@@ -93,43 +96,43 @@ function createDependencyRow(dependency) {
   ];
 }
 
-function hasKev(dependency) {
+function hasKev(dependency: Partial<Dependency>) {
   return (
     Array.isArray(dependency.securitySignals?.kev) && dependency.securitySignals.kev.length > 0
   );
 }
 
-function getKevField(dependency, field) {
+function getKevField(dependency: Partial<Dependency>, field: string) {
   if (!hasKev(dependency)) {
     return '';
   }
 
   return [
-    ...new Set(dependency.securitySignals.kev.map((entry) => entry?.[field]).filter(Boolean))
+    ...new Set(dependency.securitySignals?.kev?.map((entry) => entry?.[field]).filter(Boolean))
   ].join('; ');
 }
 
-function hasSsvc(dependency) {
+function hasSsvc(dependency: Partial<Dependency>) {
   return (
     Array.isArray(dependency.securitySignals?.ssvc) && dependency.securitySignals.ssvc.length > 0
   );
 }
 
-function getSsvcField(dependency, field) {
+function getSsvcField(dependency: Partial<Dependency>, field: string) {
   if (!hasSsvc(dependency)) {
     return '';
   }
 
   return [
-    ...new Set(dependency.securitySignals.ssvc.map((entry) => entry?.[field]).filter(Boolean))
+    ...new Set(dependency.securitySignals?.ssvc?.map((entry) => entry?.[field]).filter(Boolean))
   ].join('; ');
 }
 
-function getDirectVulnerabilityCount(dependency) {
+function getDirectVulnerabilityCount(dependency: Partial<Dependency>) {
   return (dependency.vulnerabilities || []).length + (dependency.osvVulnerabilities || []).length;
 }
 
-function escapeCsvCell(value, protectFormula = false) {
+function escapeCsvCell(value: unknown, protectFormula = false) {
   let cell = value === undefined || value === null ? '' : String(value);
   if (protectFormula && /^[=+\-@]/.test(cell)) {
     cell = `\u200B${cell}`;
@@ -137,6 +140,4 @@ function escapeCsvCell(value, protectFormula = false) {
   return `"${cell.replaceAll('"', '""')}"`;
 }
 
-module.exports = {
-  createDependencyReportCsv
-};
+export { createDependencyReportCsv };

@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const { createRequire } = require('node:module');
 
 function createModel(files, storage = new Map()) {
-  const filename = path.resolve(__dirname, '../extension.js');
+  const filename = path.resolve(__dirname, '../out/extension.js');
   const localRequire = createRequire(filename);
   const documents = [];
   const vscode = {
@@ -46,6 +46,7 @@ function createModel(files, storage = new Map()) {
     Buffer,
     console
   };
+  sandbox.exports = sandbox.module.exports;
   vm.runInNewContext(
     `${fs.readFileSync(filename, 'utf8')}\nmodule.exports.renderReadmeHtml = renderReadmeHtml; module.exports.Model = NpmWorkspaceModel; module.exports.Panel = DashboardPanel;`,
     sandbox,
@@ -185,7 +186,7 @@ test('registryのタイムアウト後に一覧のローディングが終了し
     global.fetch = originalFetch;
   });
   global.fetch = async () => new Promise(() => {});
-  const { NetworkClient } = require('../lib/network');
+  const { NetworkClient } = require('../out/lib/network');
   const { model } = createModel(
     new Map([['/a/package.json', { dependencies: { example: '^1.0.0' } }]])
   );
@@ -860,7 +861,7 @@ test('再起動後は通信前に前回値を表示し、オフラインの一�
 });
 
 test('前回の脆弱性はプロジェクト別に分離し、期限切れの結果は使わない', async () => {
-  const { DashboardCache, markVersionDifferences } = require('../lib/dashboard-cache');
+  const { DashboardCache, markVersionDifferences } = require('../out/lib/dashboard-cache');
   const data = new Map();
   const storage = {
     get: (key) => data.get(key),

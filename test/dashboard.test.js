@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 function dashboard(overrides = {}, compact = false, messages = {}) {
-  const source = fs.readFileSync(path.join(__dirname, '../media/main.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../out/media/main.js'), 'utf8');
   const app = {
     dataset: { l10n: encodeURIComponent(JSON.stringify(messages)) },
     addEventListener() {},
@@ -23,7 +23,7 @@ function dashboard(overrides = {}, compact = false, messages = {}) {
     }
   };
   vm.runInNewContext(
-    fs.readFileSync(path.join(__dirname, '../media/dependency-search.js'), 'utf8'),
+    fs.readFileSync(path.join(__dirname, '../out/media/dependency-search.js'), 'utf8'),
     context
   );
   vm.runInNewContext(
@@ -227,7 +227,7 @@ test('CVE・GHSAは説明文や番号の部分一致を除き、直接・推移�
 });
 
 test('表示更新が届かなければ状態を再確認し、応答なしなら待機を終了する', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../media/main.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../out/media/main.js'), 'utf8');
   const timers = new Map();
   const sent = [];
   const origin = 'https://webview.test';

@@ -1,3 +1,5 @@
+import type { ManagerId, Manifest, PackageManager } from './types';
+
 const PACKAGE_MANAGERS = {
   npm: {
     label: 'npm',
@@ -17,7 +19,7 @@ const PACKAGE_MANAGERS = {
   }
 };
 
-function detectPackageManager(packageJson, lockfiles) {
+function detectPackageManager(packageJson: Manifest, lockfiles: string[]): PackageManager {
   const availableLockfiles = new Set((lockfiles || []).filter(Boolean));
   const declared = parsePackageManagerDeclaration(packageJson?.packageManager);
 
@@ -30,7 +32,7 @@ function detectPackageManager(packageJson, lockfiles) {
     );
   }
 
-  for (const id of Object.keys(PACKAGE_MANAGERS)) {
+  for (const id of Object.keys(PACKAGE_MANAGERS) as ManagerId[]) {
     if (PACKAGE_MANAGERS[id].lockfiles.some((lockfile) => availableLockfiles.has(lockfile))) {
       return createPackageManagerInfo(id, '', 'lockfile', availableLockfiles);
     }
@@ -39,7 +41,7 @@ function detectPackageManager(packageJson, lockfiles) {
   return createPackageManagerInfo('npm', '', 'default', availableLockfiles);
 }
 
-function parsePackageManagerDeclaration(value) {
+function parsePackageManagerDeclaration(value: unknown) {
   const declarationPattern = /^(npm|pnpm|yarn|bun)(?:@(.+))?$/i;
   const match = declarationPattern.exec(String(value || '').trim());
   if (!match) {
@@ -47,12 +49,17 @@ function parsePackageManagerDeclaration(value) {
   }
 
   return {
-    id: match[1].toLowerCase(),
+    id: match[1].toLowerCase() as ManagerId,
     version: match[2] || ''
   };
 }
 
-function createPackageManagerInfo(id, version, source, availableLockfiles) {
+function createPackageManagerInfo(
+  id: ManagerId,
+  version: string,
+  source: PackageManager['source'],
+  availableLockfiles: Set<string>
+): PackageManager {
   const definition = PACKAGE_MANAGERS[id] || PACKAGE_MANAGERS.npm;
   const lockfile = definition.lockfiles.find((name) => availableLockfiles.has(name)) || '';
 
@@ -66,7 +73,11 @@ function createPackageManagerInfo(id, version, source, availableLockfiles) {
   };
 }
 
-function createPackageInstallCommand(packageManager, specifier, dependencyType) {
+function createPackageInstallCommand(
+  packageManager: PackageManager,
+  specifier: string,
+  dependencyType: string
+) {
   const { executable, args } = createPackageInstallArguments(
     packageManager,
     specifier,
@@ -75,7 +86,11 @@ function createPackageInstallCommand(packageManager, specifier, dependencyType) 
   return [executable, ...args.map((arg) => (arg === specifier ? shellQuote(arg) : arg))].join(' ');
 }
 
-function createPackageInstallArguments(packageManager, specifier, dependencyType) {
+function createPackageInstallArguments(
+  packageManager: PackageManager,
+  specifier: string | string[],
+  dependencyType: string
+) {
   const id = packageManager?.id in PACKAGE_MANAGERS ? packageManager.id : 'npm';
   const specs = Array.isArray(specifier) ? specifier : [specifier];
   const isDevDependency = dependencyType === 'devDependencies';
@@ -99,13 +114,13 @@ function createPackageInstallArguments(packageManager, specifier, dependencyType
   };
 }
 
-function shellQuote(value) {
+function shellQuote(value: string) {
   return `'${String(value).replaceAll("'", String.raw`'\''`)}'`;
 }
 
-module.exports = {
-  PACKAGE_MANAGERS,
+export {
   createPackageInstallArguments,
   createPackageInstallCommand,
-  detectPackageManager
+  detectPackageManager,
+  PACKAGE_MANAGERS
 };

@@ -8,7 +8,10 @@
       "args": [
         "--extensionDevelopmentPath=${workspaceFolder}"
       ],
-      "outFiles": []
+      "outFiles": [
+        "${workspaceFolder}/out/**/*.js"
+      ],
+      "preLaunchTask": "npm: compile"
     },
     {
       "name": "Run Extension (Isolated)",
@@ -19,7 +22,10 @@
         "--disable-extensions",
         "--user-data-dir=${userHome}/.vscode-npm-manager-debug"
       ],
-      "outFiles": []
+      "outFiles": [
+        "${workspaceFolder}/out/**/*.js"
+      ],
+      "preLaunchTask": "npm: compile"
     }
   ]
 }

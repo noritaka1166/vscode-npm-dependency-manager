@@ -59,9 +59,14 @@
     "dependency audit"
   ],
   "qna": false,
-  "main": "./extension.js",
+  "main": "./out/extension.js",
   "scripts": {
-    "check": "node --check extension.js && node --check lib/l10n.js && node --check lib/security.js && node --check lib/network.js && node --check lib/lock-dependency.js && node --check lib/repository.js && node --check lib/package-manager.js && node --check lib/package-copy.js && node --check lib/dependency-update.js && node --check lib/project-lock.js && node --check lib/dashboard-cache.js && node --check lib/workspace.js && node --check lib/sbom.js && node --check lib/dependency-report.js && node --check media/dependency-search.js && node --check media/main.js",
+    "compile": "tsc -p .",
+    "watch": "tsc -p . --watch",
+    "pretest": "npm run compile",
+    "pretest:performance": "npm run compile",
+    "pretest:integration": "npm run compile",
+    "check": "tsc -p . --noEmit && tsc -p tsconfig.core.json",
     "check:biome": "biome ci --error-on-warnings .",
     "fix:biome": "biome check --write .",
     "format": "biome format --write .",
@@ -69,7 +74,7 @@
     "test": "node --test",
     "test:performance": "node scripts/performance.js",
     "test:integration": "node scripts/integration/run.js",
-    "vscode:prepublish": "npm run check",
+    "vscode:prepublish": "npm run compile",
     "package": "vsce package",
     "publish": "vsce publish"
   },
@@ -151,10 +156,15 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
+    "@types/markdown-it": "^14.2.0",
+    "@types/node": "^20.19.43",
+    "@types/sanitize-html": "^2.16.2",
+    "@types/semver": "^7.8.0",
     "@types/vscode": "^1.90.0",
     "@vscode/test-electron": "4.0.0",
     "@vscode/vsce": "^4.1.1",
-    "playwright-core": "1.66.1"
+    "playwright-core": "1.66.1",
+    "typescript": "5.9"
   },
   "dependencies": {
     "@yarnpkg/lockfile": "^1.1.0",

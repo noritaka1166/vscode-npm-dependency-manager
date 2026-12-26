@@ -1,4 +1,10 @@
-function resolveLockDependency(packagePath, name, lockInfo) {
+import type { LockInfo, LockPackage } from './types';
+
+function resolveLockDependency(
+  packagePath: string,
+  name: string,
+  lockInfo: LockInfo
+): LockPackage | null {
   if (packagePath && lockInfo?.directOnly) return null;
   const paths = lockInfo?.paths;
   if (!paths) return lockInfo?.packages?.get(name) || null;
@@ -16,4 +22,4 @@ function resolveLockDependency(packagePath, name, lockInfo) {
   return paths.get(`node_modules/${name}`) || null;
 }
 
-module.exports = { resolveLockDependency };
+export { resolveLockDependency };

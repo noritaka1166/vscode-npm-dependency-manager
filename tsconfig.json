@@ -1,0 +1,18 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "CommonJS",
+    "moduleResolution": "node",
+    "moduleDetection": "legacy",
+    "rootDir": ".",
+    "outDir": "out",
+    "sourceMap": true,
+    "noEmitOnError": true,
+    "strict": true,
+    "noImplicitAny": false,
+    "skipLibCheck": true,
+    "types": ["node", "vscode"],
+    "lib": ["ES2022", "DOM", "DOM.Iterable"]
+  },
+  "include": ["extension.ts", "lib/**/*.ts", "media/**/*.ts"]
+}

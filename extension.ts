@@ -1,33 +1,83 @@
-const {
-  scopedLock,
+import type { RegistryVersions } from './lib/types';
+
+interface RegistryPackage extends RegistryVersions {
+  name: string;
+  description: string;
+  time: Record<string, string>;
+  distTags: Record<string, string>;
+  readme: string;
+  readmeFilename: string;
+  homepage: string;
+  repository: string;
+  license: string;
+  author: string;
+  publisher: string;
+  maintainers: string[];
+  keywords: string[];
+  createdAt: string;
+  modifiedAt: string;
+  versionCount: number;
+}
+
+import type {
+  Dependency,
+  DependencyType,
+  Filters,
+  LockInfo,
+  LockPackage,
+  Manifest,
+  PackageManager,
+  Project,
+  ProjectFile,
+  Ranges,
+  RawLockPackage,
+  UpdateContext
+} from './lib/types';
+
+interface PreviousLoad {
+  selection: string | undefined;
+  rows: Map<string, Dependency>;
+  locks: Map<string, string | undefined>;
+}
+
+import { configureL10n, t } from './lib/l10n';
+import {
   ALL_PROJECTS,
+  createWorkspaceArchive,
   mapLimited,
   projectLock,
-  createWorkspaceArchive
-} = require('./lib/workspace');
-const { configureL10n, t } = require('./lib/l10n');
-const vscode = require('vscode');
-const { DashboardCache, markVersionDifferences } = require('./lib/dashboard-cache');
-const { parseLock, matchesMember, directVersion } = require('./lib/project-lock');
-const { createHash, randomBytes } = require('node:crypto');
-const timers = require('node:timers');
-const path = require('node:path');
-const MarkdownIt = require('markdown-it');
-const sanitizeHtml = require('sanitize-html');
-const { SecurityService } = require('./lib/security');
-const { normalizeRepositoryUrl } = require('./lib/repository');
-const {
-  PACKAGE_MANAGERS,
+  scopedLock
+} from './lib/workspace';
+
+import vscode = require('vscode');
+
+import { createHash, randomBytes } from 'node:crypto';
+import { DashboardCache, markVersionDifferences } from './lib/dashboard-cache';
+import { directVersion, matchesMember, parseLock } from './lib/project-lock';
+
+import timers = require('node:timers');
+import path = require('node:path');
+import MarkdownIt = require('markdown-it');
+import sanitizeHtml = require('sanitize-html');
+
+import { createDependencyReportCsv } from './lib/dependency-report';
+import {
   createPackageInstallCommand,
-  detectPackageManager
-} = require('./lib/package-manager');
-const { createCycloneDxSbom, createSpdxSbom } = require('./lib/sbom');
-const { createDependencyReportCsv } = require('./lib/dependency-report');
-const { filterDependencyEntries } = require('./media/dependency-search');
-const { packageCopyItems, copyPackageInfo } = require('./lib/package-copy');
-const { DependencyUpdater, canBatchUpdate } = require('./lib/dependency-update');
-const { resolveLockDependency } = require('./lib/lock-dependency');
-const { NetworkClient, isCancellation } = require('./lib/network');
+  detectPackageManager,
+  PACKAGE_MANAGERS
+} from './lib/package-manager';
+import { normalizeRepositoryUrl } from './lib/repository';
+import { createCycloneDxSbom, createSpdxSbom } from './lib/sbom';
+import { SecurityService } from './lib/security';
+
+const { filterDependencyEntries } = require('./media/dependency-search') as {
+  filterDependencyEntries: typeof globalThis.filterDependencyEntries;
+};
+
+import { canBatchUpdate, DependencyUpdater } from './lib/dependency-update';
+import { resolveLockDependency } from './lib/lock-dependency';
+import { isCancellation, NetworkClient } from './lib/network';
+import { copyPackageInfo, packageCopyItems } from './lib/package-copy';
 
 const VIEW_ID = 'workspaceNpmSidebar.dependenciesView';
 const PANEL_TYPE = 'workspaceNpmSidebar.dashboard';
@@ -42,7 +92,7 @@ const markdown = new MarkdownIt({
   typographer: false
 });
 
-function activate(context) {
+function activate(context: vscode.ExtensionContext) {
   configureL10n(vscode.l10n);
   const output = vscode.window.createOutputChannel('npm Packages');
   context.subscriptions.push(output);
@@ -109,7 +159,7 @@ function activate(context) {
   });
 }
 
-async function pickPackage(model, title) {
+async function pickPackage(model: NpmWorkspaceModel, title: string) {
   if (!model.allDependencies.length) {
     vscode.window.showInformationMessage(
       model.isLoading
@@ -149,11 +199,15 @@ async function openExternalUrl(value) {
   await vscode.env.openExternal(vscode.Uri.parse(url));
 }
 
-function watchProjectFiles(context, model, panel) {
+function watchProjectFiles(
+  context: vscode.ExtensionContext,
+  model: NpmWorkspaceModel,
+  panel: DashboardPanel
+) {
   const watcher = vscode.workspace.createFileSystemWatcher(
     '**/{package.json,package-lock.json,pnpm-lock.yaml,yarn.lock,bun.lock,bun.lockb}'
   );
-  let timer;
+  let timer: NodeJS.Timeout;
   const reload = () => {
     if (panel.updater.busy) {
       timer = timers.setTimeout(reload, 500);
@@ -184,7 +238,7 @@ function watchProjectFiles(context, model, panel) {
   );
 }
 
-function dependencyKey(row) {
+function dependencyKey(row: Dependency) {
   return JSON.stringify([
     row.projectPath,
     row.type,
@@ -196,7 +250,41 @@ function dependencyKey(row) {
 }
 
 class NpmWorkspaceModel {
-  constructor(context, log) {
+  allDependencies: Dependency[];
+  context: vscode.ExtensionContext;
+  dashboardCache: DashboardCache;
+  dependencies: Dependency[];
+  dependencyCache: Map<string, Dependency[]>;
+  dependencyCounts: { dependencies: number; devDependencies: number };
+  differenceCount: number;
+  downloadCache: Map<string, number | null>;
+  emitter: vscode.EventEmitter<string>;
+  filter: string;
+  isLoading: boolean;
+  licenseFilter: string;
+  loadId = 0;
+  loadingStopped = false;
+  lockInfo: LockInfo;
+  log?: (line: string) => void;
+  message: string;
+  network: NetworkClient;
+  offline: boolean;
+  onDidChange: vscode.Event<string>;
+  packageFiles: ProjectFile[];
+  packageJson?: Manifest;
+  packageManager: PackageManager;
+  projects: Project[];
+  readmeFallbackCache: Map<string, string>;
+  registryCache: Map<string, RegistryPackage>;
+  registryProgress?: { completed: number; at: number };
+  riskFilter: string;
+  searchQuery: string;
+  security: SecurityService;
+  selectedPackageJson?: string;
+  stopReason = '';
+  updateFilter: string;
+  viewRevision: number;
+  constructor(context: vscode.ExtensionContext, log?: (line: string) => void) {
     this.log = log;
     this.offline = context?.workspaceState.get('npm.offline') === true;
     this.dashboardCache = new DashboardCache(
@@ -236,7 +324,7 @@ class NpmWorkspaceModel {
     this.onDidChange = this.emitter.event;
   }
 
-  async setOffline(enabled) {
+  async setOffline(enabled: boolean) {
     if (this.offline === enabled) return;
     this.offline = enabled;
     this.clearCaches();
@@ -263,7 +351,7 @@ class NpmWorkspaceModel {
     await this.refresh(reuse);
   }
 
-  async refresh(reuse) {
+  async refresh(reuse?: PreviousLoad) {
     const network = this.network;
     this.differenceCount = 0;
     this.loadingStopped = false;
@@ -271,7 +359,7 @@ class NpmWorkspaceModel {
     this.message = t('Finding package.json files...');
     this.emit();
 
-    let packageFiles;
+    let packageFiles: ProjectFile[];
     try {
       packageFiles = await findPackageJsonFiles();
       network.throwIfCancelled();
@@ -355,7 +443,7 @@ class NpmWorkspaceModel {
     this.registryCache.delete(name);
     this.readmeFallbackCache.delete(name);
     this.downloadCache.delete(name);
-    this.security.clearPackage(name);
+    this.security.clearPackage();
     [...this.dependencyCache.keys()].forEach((key) => {
       if (key.startsWith(`${name}@`)) {
         this.dependencyCache.delete(key);
@@ -405,7 +493,7 @@ class NpmWorkspaceModel {
     return this.allProjects ? this.projects.length > 0 : Boolean(this.packageJson);
   }
 
-  async selectPackageJson(path) {
+  async selectPackageJson(path: string) {
     if (
       !(path === ALL_PROJECTS && this.packageFiles.length > 1) &&
       !this.packageFiles.some((file) => file.path === path)
@@ -425,7 +513,7 @@ class NpmWorkspaceModel {
     this.applyDependencyView();
   }
 
-  async setFilters(filters) {
+  async setFilters(filters: Filters) {
     Object.assign(this, normalizeFilterState(filters));
     this.applyDependencyView(true, 'search');
     await this.saveFilterState();
@@ -469,7 +557,7 @@ class NpmWorkspaceModel {
     });
   }
 
-  async loadDependencies(reuse) {
+  async loadDependencies(reuse?: PreviousLoad) {
     if (!this.selectedPackageJson) {
       await this.refresh();
       return;
@@ -493,7 +581,12 @@ class NpmWorkspaceModel {
     try {
       const files = this.allProjects
         ? this.packageFiles
-        : [this.packageFiles.find((f) => f.path === packageJsonPath) || { path: packageJsonPath }];
+        : [
+            this.packageFiles.find((f) => f.path === packageJsonPath) || {
+              path: packageJsonPath,
+              label: packageJsonPath
+            }
+          ];
       const lockCache = new Map();
       const projects = await mapLimited(files, 8, async (file) => {
         network.throwIfCancelled();
@@ -521,8 +614,8 @@ class NpmWorkspaceModel {
       this.lockInfo = this.allProjects ? createMissingLockInfo('') : projects[0].lockInfo;
       this.packageManager = this.lockInfo.packageManager;
       this.dependencyCounts = { dependencies: 0, devDependencies: 0 };
-      const locks = [];
-      const batches = [];
+      const locks: LockInfo[] = [];
+      const batches: { lockInfo: LockInfo; start: number; end: number }[] = [];
       this.allDependencies = projects.flatMap(
         ({ packageJson, lockInfo, label, packageJsonPath: projectPath }) => {
           const counts = getDependencyCounts(packageJson);
@@ -559,7 +652,8 @@ class NpmWorkspaceModel {
       const previous = this.allDependencies.map((entry) => reuse?.rows.get(dependencyKey(entry)));
       const keepChecks = previous.map(
         (old, i) =>
-          Boolean(old) && reuse.locks.get(old.projectPath || packageJsonPath) === locks[i].signature
+          old !== undefined &&
+          reuse?.locks.get(old.projectPath || packageJsonPath) === locks[i].signature
       );
       const progress = { completed: 0, at: Date.now() };
       this.registryProgress = progress;
@@ -572,7 +666,7 @@ class NpmWorkspaceModel {
         auditStatus: 'unknown'
       }));
       let waiting = ['npm audit', 'OSV'];
-      let refreshTimer;
+      let refreshTimer: NodeJS.Timeout | undefined;
       const snapshot = () =>
         packages.map((entry, index) => {
           const row = entry.latestVersion ? entry : this.dashboardCache.preview(entry);
@@ -658,7 +752,7 @@ class NpmWorkspaceModel {
               : partial
                 ? scopedLock(lockInfo, lockInfo.workspacePath, {
                     dependencies: Object.fromEntries(
-                      changed.map((row) => [row.name, row.resolvedVersion])
+                      changed.map((row) => [row.name, row.resolvedVersion || ''])
                     )
                   })
                 : lockInfo;
@@ -793,7 +887,7 @@ class NpmWorkspaceModel {
     await this.security.enrichDependencies(dependencies, this.lockInfo);
   }
 
-  async getDetail(name, dependencyHint) {
+  async getDetail(name: string, dependencyHint?: Dependency) {
     const network = this.network;
     const dependency = dependencyHint || this.findKnownDependency(name);
     const lockPackage = dependency?.lockStatus
@@ -958,7 +1052,7 @@ class NpmWorkspaceModel {
       } catch (error) {
         if (isCancellation(error)) throw error;
         // Only a missing file warrants trying another path on the same host.
-        if (error.message !== 'HTTP 404') return '';
+        if (getErrorMessage(error) !== 'HTTP 404') return '';
         reportOptionalFailure(`README fallback lookup failed for ${url}`, error);
       }
     }
@@ -1038,7 +1132,7 @@ class NpmWorkspaceModel {
     return parentLockPath ? resolveLockDependency(parentLockPath, childName, this.lockInfo) : null;
   }
 
-  async getRegistryPackage(name, network = this.network) {
+  async getRegistryPackage(name: string, network = this.network): Promise<RegistryPackage> {
     network.throwIfCancelled();
     const cached = this.registryCache.get(name);
     if (cached) {
@@ -1124,7 +1218,11 @@ class NpmWorkspaceModel {
     };
   }
 
-  async getUpdateContext(name, packageJsonPath, cache = new Map()) {
+  async getUpdateContext(
+    name: string,
+    packageJsonPath: string,
+    cache: import('./lib/types').UpdateCache = new Map()
+  ): Promise<UpdateContext> {
     if (!this.packageFiles.some((file) => file.path === packageJsonPath)) {
       throw new Error(t('Select a package.json before running an update.'));
     }
@@ -1138,10 +1236,11 @@ class NpmWorkspaceModel {
     if (!cache.has(packageJsonPath)) {
       const packageJson = await readPackageJson(packageJsonPath);
       const lockInfo = await readProjectLock(packageJsonPath, packageJson, this.packageFiles);
-      const byName = new Map();
+      const byName = new Map<string, Dependency[]>();
       for (const entry of collectDependencyEntries(packageJson, 'all')) {
-        if (!byName.has(entry.name)) byName.set(entry.name, []);
-        byName.get(entry.name).push(entry);
+        const items = byName.get(entry.name) ?? [];
+        items.push(entry);
+        byName.set(entry.name, items);
       }
       cache.set(packageJsonPath, {
         byName,
@@ -1149,7 +1248,9 @@ class NpmWorkspaceModel {
         manifestSignature: JSON.stringify(packageJson)
       });
     }
-    const { byName, lockInfo, manifestSignature } = cache.get(packageJsonPath);
+    const snapshot = cache.get(packageJsonPath);
+    if (!snapshot) throw new Error(t('Select a package.json before running an update.'));
+    const { byName, lockInfo, manifestSignature } = snapshot;
     const entries = byName.get(name) || [];
     if (entries.length !== 1)
       throw new Error(t('{0} must belong to exactly one direct dependency group.', name));
@@ -1188,6 +1289,9 @@ class NpmWorkspaceModel {
 }
 
 class DependenciesTreeProvider {
+  emitter: vscode.EventEmitter<void>;
+  model: NpmWorkspaceModel;
+  onDidChangeTreeData: vscode.Event<void>;
   constructor(model) {
     this.model = model;
     this.emitter = new vscode.EventEmitter();
@@ -1261,6 +1365,8 @@ class DependenciesTreeProvider {
 }
 
 class DependencyTreeItem extends vscode.TreeItem {
+  ancestry: string[];
+  dependency: Dependency & { dependencyPath: string };
   constructor(dependency, ancestry) {
     super(
       dependency.name,
@@ -1300,7 +1406,14 @@ class MessageTreeItem extends vscode.TreeItem {
 }
 
 class DashboardPanel {
-  constructor(context, model) {
+  context: vscode.ExtensionContext;
+  detailCopy?: { name: string; items: ReturnType<typeof packageCopyItems> };
+  detailRequest;
+  extensionUri: vscode.Uri;
+  model: NpmWorkspaceModel;
+  panel?: vscode.WebviewPanel;
+  updater: DependencyUpdater;
+  constructor(context: vscode.ExtensionContext, model: NpmWorkspaceModel) {
     this.context = context;
     this.extensionUri = context.extensionUri;
     this.model = model;
@@ -1334,6 +1447,7 @@ class DashboardPanel {
         retainContextWhenHidden: true,
         localResourceRoots: [
           vscode.Uri.joinPath(this.extensionUri, 'media'),
+          vscode.Uri.joinPath(this.extensionUri, 'out', 'media'),
           vscode.Uri.joinPath(this.extensionUri, 'node_modules', 'dompurify', 'dist')
         ]
       }
@@ -1345,155 +1459,160 @@ class DashboardPanel {
       this.panel = undefined;
     });
 
-    this.panel.webview.onDidReceiveMessage(async (message) => {
-      try {
-        switch (message.type) {
-          case 'setOffline':
-            if (!this.updater.busy && typeof message.enabled === 'boolean')
-              await this.model.setOffline(message.enabled);
-            break;
-          case 'checkLoad':
-            if (this.detailRequest) {
-              this.post(this.detailRequest.message);
+    this.panel.webview.onDidReceiveMessage(
+      async (message: import('./lib/types').DashboardCommand) => {
+        try {
+          switch (message.type) {
+            case 'setOffline':
+              if (!this.updater.busy && typeof message.enabled === 'boolean')
+                await this.model.setOffline(message.enabled);
+              break;
+            case 'checkLoad':
+              if (this.detailRequest) {
+                this.post(this.detailRequest.message);
+                break;
+              }
+              if (this.model.checkLoad(message.revision)) {
+                this.post({
+                  type: 'loadProgress',
+                  revision: message.revision,
+                  completed: this.model.registryProgress?.completed
+                });
+              } else {
+                this.update();
+              }
+              break;
+            case 'ready':
+              if (this.detailRequest) this.post(this.detailRequest.message);
+              else this.update();
+              break;
+            case 'selectPackageJson':
+              await this.model.selectPackageJson(message.path);
+              break;
+            case 'setFilter':
+              await this.model.setFilter(message.filter);
+              break;
+            case 'setFilters':
+              await this.model.setFilters(message.filters);
+              break;
+            case 'setSearchQuery':
+              await this.model.setSearchQuery(message.query);
+              break;
+            case 'setRiskFilter':
+              await this.model.setRiskFilter(message.filter);
+              break;
+            case 'setUpdateFilter':
+              await this.model.setUpdateFilter(message.filter);
+              break;
+            case 'setLicenseFilter':
+              await this.model.setLicenseFilter(message.filter);
+              break;
+            case 'setVisibleColumns':
+              await this.setVisibleColumns(message.columns);
+              break;
+            case 'setColumnWidths':
+              await this.setColumnWidths(message.widths);
+              break;
+            case 'stopLoading':
+              this.model.stopLoading();
+              break;
+            case 'refreshAll':
+              await this.model.refreshFromNetwork();
+              break;
+            case 'exportSbom':
+              await this.exportSbom();
+              break;
+            case 'exportCsv':
+              await this.exportCsv();
+              break;
+            case 'refreshPackage':
+              if (this.model.offline) break;
+              await this.showPackage(message.name, undefined, true);
+              break;
+            case 'copyPackageInfo':
+              if (this.detailCopy && this.detailCopy.name === message.name) {
+                await copyPackageInfo(vscode, this.detailCopy.items);
+              }
+              break;
+            case 'openPackage':
+              if (message.projectPath) {
+                if (!this.model.allProjects) break;
+                const entry = this.model.allDependencies.find(
+                  (item) =>
+                    item.name === message.name &&
+                    item.projectPath === message.projectPath &&
+                    item.type === message.dependencyType
+                );
+                if (entry) await this.showPackage(entry.name, entry);
+              } else await this.showPackage(message.name);
+              break;
+            case 'runBatch': {
+              const model = this.model;
+              const indices = message.indices;
+              const selected = model.selectedPackageJson;
+              if (
+                !selected ||
+                model.offline ||
+                model.isLoading ||
+                model.viewRevision !== message.viewRevision ||
+                message.packageJsonPath !== model.selectedPackageJson ||
+                !Array.isArray(indices) ||
+                !indices.length ||
+                indices.length > model.allDependencies.length ||
+                new Set(indices).size !== indices.length ||
+                !indices.every(
+                  (i) => Number.isSafeInteger(i) && model.allDependencies[i]?.batchEligible
+                )
+              ) {
+                throw new Error(t('The selected project changed. Choose the dependency again.'));
+              }
+              await this.updater.runBatch(
+                indices.map((i) => {
+                  const entry = model.allDependencies[i];
+                  return {
+                    ...entry,
+                    packageJsonPath: entry.projectPath || selected
+                  };
+                })
+              );
               break;
             }
-            if (this.model.checkLoad(message.revision)) {
-              this.post({
-                type: 'loadProgress',
-                revision: message.revision,
-                completed: this.model.registryProgress?.completed
-              });
-            } else {
+            case 'runUpdate':
+              if (
+                this.model.offline ||
+                this.model.allProjects ||
+                message.packageJsonPath !== this.model.selectedPackageJson
+              ) {
+                throw new Error(t('The selected project changed. Choose the dependency again.'));
+              }
+              await this.updater.run(message.name, message.packageJsonPath);
+              break;
+            case 'backToList':
               this.update();
-            }
-            break;
-          case 'ready':
-            if (this.detailRequest) this.post(this.detailRequest.message);
-            else this.update();
-            break;
-          case 'selectPackageJson':
-            await this.model.selectPackageJson(message.path);
-            break;
-          case 'setFilter':
-            await this.model.setFilter(message.filter);
-            break;
-          case 'setFilters':
-            await this.model.setFilters(message.filters);
-            break;
-          case 'setSearchQuery':
-            await this.model.setSearchQuery(message.query);
-            break;
-          case 'setRiskFilter':
-            await this.model.setRiskFilter(message.filter);
-            break;
-          case 'setUpdateFilter':
-            await this.model.setUpdateFilter(message.filter);
-            break;
-          case 'setLicenseFilter':
-            await this.model.setLicenseFilter(message.filter);
-            break;
-          case 'setVisibleColumns':
-            await this.setVisibleColumns(message.columns);
-            break;
-          case 'setColumnWidths':
-            await this.setColumnWidths(message.widths);
-            break;
-          case 'stopLoading':
-            this.model.stopLoading();
-            break;
-          case 'refreshAll':
-            await this.model.refreshFromNetwork();
-            break;
-          case 'exportSbom':
-            await this.exportSbom();
-            break;
-          case 'exportCsv':
-            await this.exportCsv();
-            break;
-          case 'refreshPackage':
-            if (this.model.offline) break;
-            await this.showPackage(message.name, undefined, true);
-            break;
-          case 'copyPackageInfo':
-            if (this.detailCopy && this.detailCopy.name === message.name) {
-              await copyPackageInfo(vscode, this.detailCopy.items);
-            }
-            break;
-          case 'openPackage':
-            if (message.projectPath) {
-              if (!this.model.allProjects) break;
-              const entry = this.model.allDependencies.find(
-                (item) =>
-                  item.name === message.name &&
-                  item.projectPath === message.projectPath &&
-                  item.type === message.dependencyType
-              );
-              if (entry) await this.showPackage(entry.name, entry);
-            } else await this.showPackage(message.name);
-            break;
-          case 'runBatch': {
-            const model = this.model;
-            const indices = message.indices;
-            if (
-              model.offline ||
-              model.isLoading ||
-              model.viewRevision !== message.viewRevision ||
-              message.packageJsonPath !== model.selectedPackageJson ||
-              !Array.isArray(indices) ||
-              !indices.length ||
-              indices.length > model.allDependencies.length ||
-              new Set(indices).size !== indices.length ||
-              !indices.every(
-                (i) => Number.isSafeInteger(i) && model.allDependencies[i]?.batchEligible
-              )
-            ) {
-              throw new Error(t('The selected project changed. Choose the dependency again.'));
-            }
-            await this.updater.runBatch(
-              indices.map((i) => {
-                const entry = model.allDependencies[i];
-                return {
-                  ...entry,
-                  packageJsonPath: entry.projectPath || model.selectedPackageJson
-                };
-              })
-            );
-            break;
+              break;
+            case 'openExternal':
+              await openExternalUrl(message.url);
+              break;
           }
-          case 'runUpdate':
-            if (
-              this.model.offline ||
-              this.model.allProjects ||
-              message.packageJsonPath !== this.model.selectedPackageJson
-            ) {
-              throw new Error(t('The selected project changed. Choose the dependency again.'));
-            }
-            await this.updater.run(message.name, message.packageJsonPath);
-            break;
-          case 'backToList':
-            this.update();
-            break;
-          case 'openExternal':
-            await openExternalUrl(message.url);
-            break;
+        } catch (error) {
+          if (isCancellation(error)) return;
+          this.post({ type: 'error', message: getErrorMessage(error) });
         }
-      } catch (error) {
-        if (isCancellation(error)) return;
-        this.post({ type: 'error', message: getErrorMessage(error) });
       }
-    });
+    );
 
     this.update();
   }
 
-  async showPackage(name, dependency, refresh = false) {
+  async showPackage(name: string, dependency?: Dependency, refresh = false) {
     if (this.model.allProjects) {
       if (!dependency?.projectPath) return;
       this.model.searchQuery = '';
       await this.model.selectPackageJson(dependency.projectPath);
       if (this.model.selectedPackageJson !== dependency.projectPath) return;
+      const group = dependency.type;
       dependency = this.model.allDependencies.find(
-        (item) => item.name === name && item.type === dependency.type
+        (item) => item.name === name && item.type === group
       );
       if (!dependency) return;
     }
@@ -1537,6 +1656,8 @@ class DashboardPanel {
       return;
     }
 
+    if (!this.model.selectedPackageJson)
+      throw new Error(t('Select a package.json before exporting an SBOM.'));
     const batch = this.model.allProjects;
     const sbom = batch ? undefined : this.model.createSbom(selectedFormat.format);
     const projects = this.model.projects;
@@ -1589,6 +1710,8 @@ class DashboardPanel {
       return;
     }
 
+    if (!this.model.selectedPackageJson)
+      throw new Error(t('Select a package.json before exporting a dependency report.'));
     const csv = this.model.createDependencyReportCsv(selectedScope.scope);
     const defaultUri = vscode.Uri.file(
       path.join(
@@ -1662,16 +1785,16 @@ class DashboardPanel {
     }
   }
 
-  getHtml(webview) {
+  getHtml(webview: vscode.Webview) {
     const nonce = getNonce();
     const domPurifyScriptUri = webview.asWebviewUri(
       vscode.Uri.joinPath(this.extensionUri, 'node_modules', 'dompurify', 'dist', 'purify.min.js')
     );
     const searchUri = webview.asWebviewUri(
-      vscode.Uri.joinPath(this.extensionUri, 'media', 'dependency-search.js')
+      vscode.Uri.joinPath(this.extensionUri, 'out', 'media', 'dependency-search.js')
     );
     const scriptUri = webview.asWebviewUri(
-      vscode.Uri.joinPath(this.extensionUri, 'media', 'main.js')
+      vscode.Uri.joinPath(this.extensionUri, 'out', 'media', 'main.js')
     );
     const styleUri = webview.asWebviewUri(
       vscode.Uri.joinPath(this.extensionUri, 'media', 'styles.css')
@@ -1728,7 +1851,7 @@ function isWorkspaceRootPackageJson(uri) {
   });
 }
 
-async function readPackageJson(fsPath) {
+async function readPackageJson(fsPath: string): Promise<Manifest> {
   const bytes = await vscode.workspace.fs.readFile(vscode.Uri.file(fsPath));
   return JSON.parse(Buffer.from(bytes).toString('utf8'));
 }
@@ -1850,17 +1973,18 @@ async function readNpmPackageLock(lockPath, packageManager) {
     lockInfo.lockfileVersion = lock.lockfileVersion || '';
 
     if (lock.packages) {
-      lockInfo.members = new Set();
-      Object.entries(lock.packages).forEach(([packagePath, info]) => {
+      const members = new Set<string>();
+      lockInfo.members = members;
+      Object.entries<RawLockPackage>(lock.packages).forEach(([packagePath, info]) => {
         if (!packagePath.split('/').includes('node_modules')) {
-          if (packagePath) lockInfo.members.add(packagePath);
+          if (packagePath) members.add(packagePath);
           return;
         }
         if (!info?.version) {
           return;
         }
 
-        const name = packagePath.split('node_modules/').at(-1);
+        const name = packagePath.split('node_modules/').at(-1) || '';
         setLockPackage(lockInfo.packages, normalizeLockPackage(name, info, packagePath));
       });
       lockInfo.packageCount = lockInfo.packages.size;
@@ -1871,7 +1995,10 @@ async function readNpmPackageLock(lockPath, packageManager) {
       collectLockDependencyInfo(lock.dependencies, lockInfo.packages);
     }
   } catch (error) {
-    lockInfo.error = error?.code === 'FileNotFound' ? '' : getErrorMessage(error);
+    lockInfo.error =
+      error && typeof error === 'object' && 'code' in error && error.code === 'FileNotFound'
+        ? ''
+        : getErrorMessage(error);
     return lockInfo;
   }
 
@@ -1879,10 +2006,12 @@ async function readNpmPackageLock(lockPath, packageManager) {
   return lockInfo;
 }
 
-function createMissingLockInfo(lockPath, packageManager = detectPackageManager({}, [])) {
-  const packages = new Map();
-  const paths = new Map();
-  packages.paths = paths;
+function createMissingLockInfo(
+  lockPath: string,
+  packageManager = detectPackageManager({}, [])
+): LockInfo {
+  const paths = new Map<string, LockPackage>();
+  const packages = Object.assign(new Map<string, LockPackage>(), { paths });
 
   return {
     exists: false,
@@ -1896,7 +2025,7 @@ function createMissingLockInfo(lockPath, packageManager = detectPackageManager({
   };
 }
 
-function normalizeLockPackage(name, info, packagePath) {
+function normalizeLockPackage(name: string, info, packagePath: string): LockPackage {
   return {
     name,
     path: packagePath || '',
@@ -1927,7 +2056,11 @@ function getLockPackageDepth(packagePath) {
   return String(packagePath || '').split('node_modules/').length - 1;
 }
 
-function collectLockDependencyInfo(dependencies, packages, parentPath = 'node_modules') {
+function collectLockDependencyInfo(
+  dependencies: Record<string, RawLockPackage>,
+  packages: Map<string, LockPackage>,
+  parentPath = 'node_modules'
+) {
   Object.entries(dependencies || {}).forEach(([name, info]) => {
     if (info?.version) {
       const packagePath = `${parentPath}/${name}`;
@@ -1950,8 +2083,8 @@ function setLockPackage(packages, packageInfo) {
   }
 }
 
-function collectDependencyEntries(packageJson, filter) {
-  const groups = [
+function collectDependencyEntries(packageJson: Manifest, filter: string): Dependency[] {
+  const groups: [DependencyType, Ranges][] = [
     ['dependencies', packageJson.dependencies || {}],
     ['devDependencies', packageJson.devDependencies || {}]
   ];
@@ -2287,7 +2420,7 @@ async function getReadmeAssetUrlMap(readme, readmeUrl, baseUrl, network) {
 
   const urls = getReadmeRelativeAssetUrls(readme);
   const entries = await Promise.all(
-    urls.map(async (url) => {
+    urls.map(async (url): Promise<[string, string]> => {
       const primary = resolveReadmeUrl(url, baseUrl);
       const fallback = resolveReadmeUrl(url, rootBaseUrl);
       if (primary === fallback || (await canFetchAsset(primary, network))) {
@@ -2303,7 +2436,7 @@ async function getReadmeAssetUrlMap(readme, readmeUrl, baseUrl, network) {
 }
 
 function getReadmeRelativeAssetUrls(readme) {
-  const urls = new Set();
+  const urls = new Set<string>();
   const patterns = [
     /!\[[^\]]*]\(([^)\s]+)\)/g,
     /\s(?:src|href)\s*=\s*['"]([^'"]+)['"]/gi,
@@ -2442,7 +2575,7 @@ function sanitizeReadmeHtml(html) {
 }
 
 function getTreeDescription(dependency, ancestry = []) {
-  const flags = [];
+  const flags: string[] = [];
   if (
     dependency.updateType &&
     dependency.updateType !== 'current' &&
@@ -2542,7 +2675,7 @@ function getDependencyIcon(dependency) {
   return new vscode.ThemeIcon(dependency.type === 'dependencies' ? 'package' : 'tools');
 }
 
-function resolveVersionInfo(registry, requestedRange) {
+function resolveVersionInfo(registry: RegistryPackage, requestedRange?: string) {
   const versions = registry.versions || {};
   const requestedVersion = String(requestedRange || '')
     .replace(/^[~^<>=\s]+/, '')
@@ -2563,7 +2696,7 @@ function resolveVersionInfo(registry, requestedRange) {
   };
 }
 
-function normalizePerson(person) {
+function normalizePerson(person?: string | { name?: string; username?: string; email?: string }) {
   if (!person) {
     return '';
   }
@@ -2677,8 +2810,10 @@ async function mapWithConcurrency(items, limit, mapper) {
   return results;
 }
 
-function getErrorMessage(error) {
-  return error?.message ? error.message : String(error);
+function getErrorMessage(error: unknown) {
+  return error && typeof error === 'object' && 'message' in error && error.message
+    ? String(error.message)
+    : String(error);
 }
 
 function reportOptionalFailure(context, error) {
@@ -2689,4 +2824,4 @@ function getNonce() {
   return randomBytes(24).toString('base64url');
 }
 
-module.exports = { activate, deactivate };
+export { activate, deactivate };
