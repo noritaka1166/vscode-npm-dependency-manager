@@ -58,6 +58,10 @@ jobs:
       - run: npm run check:biome
       - run: npm run check
       - run: npm test
+      - name: Benchmark dashboard rendering and search
+        if: runner.os == 'Linux'
+        timeout-minutes: 3
+        run: npm run test:performance
       - name: Run VS Code integration tests
         timeout-minutes: 10
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a npm run test:integration' || 'npm run test:integration' }}

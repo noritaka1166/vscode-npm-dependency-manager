@@ -67,6 +67,7 @@
     "format": "biome format --write .",
     "lint": "biome lint --error-on-warnings .",
     "test": "node --test",
+    "test:performance": "node scripts/performance.js",
     "test:integration": "node scripts/integration/run.js",
     "vscode:prepublish": "npm run check",
     "package": "vsce package",
@@ -152,7 +153,8 @@
     "@biomejs/biome": "2.6.11",
     "@types/vscode": "^1.90.0",
     "@vscode/test-electron": "4.0.0",
-    "@vscode/vsce": "^4.1.1"
+    "@vscode/vsce": "^4.1.1",
+    "playwright-core": "1.66.1"
   },
   "dependencies": {
     "dompurify": "^3.5.2",

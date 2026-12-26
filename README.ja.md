@@ -125,3 +125,9 @@ account、API key、sign-in は不要です。これらのサービスに、ワ�
 `package.json` のバージョンと一致する安定版タグ（例 `v0.0.10`）をプッシュすると、CI を再実行し、検証済み VSIX を添付した GitHub Release を作成します。Marketplace への公開は手動です。
 
 Biome で JavaScript・CSS・JSON を検査します。CI と同じ検査は `npm run check:biome`、整形のみは `npm run format`、Lint のみは `npm run lint`、整形と安全な自動修正は `npm run fix:biome` を実行してください。
+
+### 一覧と検索のパフォーマンステスト
+
+Google Chrome をインストールし、`npm run test:performance` を実行します。別の Chromium 実行ファイルを使う場合は `CHROME_PATH` にパスを指定できます。CI では Linux で実行し、結果を GitHub Actions のジョブ概要に表示します。
+
+500 件・11 列のテストデータを使い、外部 API の通信を含めずに DOM の更新からレイアウト計算までを測ります。2 回の予備実行後、7 回の中央値が一覧描画 300 ms、全件一致の検索 15 ms、111 件への絞り込み 25 ms、検索解除 75 ms のいずれかを超えると失敗します。件数や内容の不一致、検索中の行の再生成も検出します。
