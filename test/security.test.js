@@ -330,3 +330,25 @@ test('EPSSを待たずにCISAの両方の取得を開始する', async () => {
   release(new Map());
   await load;
 });
+
+test('詳細の直接・間接依存を一括照会し、同じOSV IDの詳細通信を共有する', async (t) => {
+  const requests = [];
+  mockFetch(t, async (url, options) => {
+    requests.push(url);
+    if (url.endsWith('/querybatch')) {
+      const { queries } = JSON.parse(options.body);
+      assert.deepEqual(queries.map((query) => query.package.name), ['root', 'child']);
+      return { ok: true, json: async () => ({ results: queries.map(() => ({ vulns: [{ id: 'shared' }] })) }) };
+    }
+    return { ok: true, json: async () => ({ id: 'shared', summary: 'Example' }) };
+  });
+  const service = new SecurityService();
+  service.getAuditAdvisories = async () => new Map();
+  const root = { name: 'root', version: '1.0.0', path: 'node_modules/root', dependencies: { child: '*' } };
+  const child = { name: 'child', version: '1.0.0', path: 'node_modules/child' };
+  const lockInfo = { exists: true, paths: new Map([[root.path, root], [child.path, child]]) };
+  const detail = await service.getPackageSecurity({ name: root.name, resolvedVersion: root.version, lockPackage: root, lockInfo });
+  assert.equal(requests.length, 2);
+  assert.equal(detail.osvVulnerabilities[0].id, 'shared');
+  assert.equal(detail.transitiveOsvVulnerabilities[0].packageName, 'child');
+});

@@ -17,6 +17,8 @@
   ];
   const allTableColumns = [packageColumn, ...tableColumns];
   const defaultVisibleColumns = ['current', 'latest', 'update', 'risk', 'action'];
+  const compactView = window.matchMedia?.('(max-width: 820px)');
+  const renderedRows = new Map();
   let searchTimer;
   let loadTimer;
   let responseTimer;
@@ -125,6 +127,7 @@
   });
 
   bindExternalLinks();
+  compactView?.addEventListener('change', () => updateDependencyTable());
 
   // A webview may miss a state message while starting up or being restored.
   // Ask for the current revision without starting another network request.
@@ -249,6 +252,7 @@
     document.getElementById('searchInput').addEventListener('keydown', (event) => {
       if (event.key === 'Escape') setViewFilters({ searchQuery: '' });
     });
+    indexRenderedRows(visibleDependencies);
     bindPackageButtons();
     bindColumnPicker();
     bindColumnResizers();
@@ -305,7 +309,7 @@
     Object.assign(state, patch);
     persistViewState();
     updateFilterControls();
-    updateDependencyTable();
+    updateDependencyTable(true);
     if (debounce) searchTimer = setTimeout(sendFilters, 200);
     else sendFilters();
   }
@@ -360,16 +364,35 @@
     return notices.map((notice) => `<p role="status">${escapeHtml(notice)}</p>`).join('') + renderDependencyTable(visibleDependencies);
   }
 
-  function updateDependencyTable() {
+  function indexRenderedRows(dependencies) {
+    renderedRows.clear();
+    const rows = document.querySelectorAll('#dependencyTable .row:not(.head), #dependencyTable .packageCard');
+    if (rows.length === dependencies.length) {
+      rows.forEach((row, index) => renderedRows.set(dependencies[index], row));
+    }
+  }
+
+  function updateDependencyTable(filtersOnly = false) {
     const dependencyTable = document.getElementById('dependencyTable');
     if (!dependencyTable) {
       return;
     }
 
     const visible = getVisibleDependencies();
-    dependencyTable.innerHTML = DOMPurify.sanitize(renderDependencyContent(visible));
     const count = document.getElementById('resultCount');
     if (count) count.textContent = `${formatNumber(visible.length)} of ${formatNumber(state.dependencies.length)} packages`;
+    // Filters preserve sort order. Keep the sanitized rows and their event handlers
+    // unless the new result needs a row we have not rendered yet.
+    if (filtersOnly && visible.length && visible.every((entry) => renderedRows.has(entry))) {
+      const matches = new Set(visible);
+      for (const [entry, row] of renderedRows) {
+        const hide = !matches.has(entry);
+        if (row.hidden !== hide) row.hidden = hide;
+      }
+      return;
+    }
+    dependencyTable.innerHTML = DOMPurify.sanitize(renderDependencyContent(visible));
+    indexRenderedRows(visible);
     bindPackageButtons(dependencyTable);
     bindColumnResizers();
   }
@@ -492,11 +515,13 @@
       return `<div class="emptyState"><strong>${state.dependencies.length ? 'No matching packages' : 'No dependencies yet'}</strong><p>${state.dependencies.length ? 'Try another search or remove a filter.' : 'Select a project with dependencies in package.json.'}</p>${getActiveFilters().length ? '<button class="secondaryButton" data-clear-all>Clear search and filters</button>' : ''}</div>`;
     }
 
+    if (compactView?.matches) {
+      return `<div class="packageCards">${dependencies.map(renderPackageCard).join('')}</div>`;
+    }
     const visibleColumns = normalizeVisibleColumns(state.visibleColumns);
     const visibleColumnDefs = tableColumns.filter((column) => visibleColumns.includes(column.key));
 
     return `
-      <div class="packageCards">${dependencies.map(renderPackageCard).join('')}</div>
       <div class="tableScroller">
         <div class="list">
         <div class="row head">
@@ -535,19 +560,19 @@
   }
 
   function renderDependencyCell(columnKey, dependency) {
-    const cells = {
-      type: `<span class="pill">${dependency.type === 'dependencies' ? 'dep' : 'dev'}</span>`,
-      license: `<span class="licenseCell">${renderLicense(dependency.license)}</span>`,
-      current: `<span class="version">${escapeHtml(dependency.currentVersion)}</span>`,
-      lock: `<span class="lockCell">${renderLockBadge(dependency)}</span>`,
-      currentPublished: `<span class="version">${renderDate(dependency.resolvedPublishedAt)}</span>`,
-      latest: `<span class="version">${escapeHtml(dependency.latestVersion || '-')}</span>`,
-      latestPublished: `<span class="version">${renderDate(dependency.latestPublishedAt)}</span>`,
-      update: `<span class="update">${renderUpdate(dependency)}</span>`,
-      risk: `<span class="risk">${renderRisk(dependency)}</span>`,
-      action: `<span class="actionCell">${renderUpdateAction(dependency)}</span>`
-    };
-    return cells[columnKey] || '';
+    switch (columnKey) {
+      case 'type': return `<span class="pill">${dependency.type === 'dependencies' ? 'dep' : 'dev'}</span>`;
+      case 'license': return `<span class="licenseCell">${renderLicense(dependency.license)}</span>`;
+      case 'current': return `<span class="version">${escapeHtml(dependency.currentVersion)}</span>`;
+      case 'lock': return `<span class="lockCell">${renderLockBadge(dependency)}</span>`;
+      case 'currentPublished': return `<span class="version">${renderDate(dependency.resolvedPublishedAt)}</span>`;
+      case 'latest': return `<span class="version">${escapeHtml(dependency.latestVersion || '-')}</span>`;
+      case 'latestPublished': return `<span class="version">${renderDate(dependency.latestPublishedAt)}</span>`;
+      case 'update': return `<span class="update">${renderUpdate(dependency)}</span>`;
+      case 'risk': return `<span class="risk">${renderRisk(dependency)}</span>`;
+      case 'action': return `<span class="actionCell">${renderUpdateAction(dependency)}</span>`;
+      default: return '';
+    }
   }
 
   function renderColumnPicker() {
@@ -709,6 +734,7 @@
   }
 
   function renderDetail(detail) {
+    renderedRows.clear();
     showingDetail = true;
     let updateButtonMarkup = '';
     if (canUpdateDependency(detail)) {
@@ -849,6 +875,7 @@
   }
 
   function renderLoading(message) {
+    renderedRows.clear();
     const container = document.createElement('div');
     container.className = 'center';
     const spinner = document.createElement('div');

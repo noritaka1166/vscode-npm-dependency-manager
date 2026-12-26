@@ -4,17 +4,17 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-function dashboard(overrides = {}) {
+function dashboard(overrides = {}, compact = false) {
   const source = fs.readFileSync(path.join(__dirname, '../media/main.js'), 'utf8');
   const app = { addEventListener() {}, contains() { return false; } };
   const context = {
     acquireVsCodeApi: () => ({ getState: () => ({}), postMessage() {} }),
     document: { getElementById: (id) => id === 'app' ? app : undefined, addEventListener() {} },
-    window: { location: { origin: 'https://webview.test' }, addEventListener() {} }
+    window: { location: { origin: 'https://webview.test' }, matchMedia: () => ({ matches: compact, addEventListener() {} }), addEventListener() {} }
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../media/dependency-search.js'), 'utf8'), context);
   vm.runInNewContext(source.replace('  vscode.postMessage({ type: \'ready\' });',
-    '  globalThis.dashboard = { state, getVisibleDependencies, renderActiveFilters, renderUpdateStatus, renderPackageCard, renderRisk, renderSecurity };'), context);
+    '  globalThis.dashboard = { state, renderDependencyTable, getVisibleDependencies, renderActiveFilters, renderUpdateStatus, renderPackageCard, renderRisk, renderSecurity };'), context);
   Object.assign(context.dashboard.state, overrides);
   return context.dashboard;
 }
@@ -142,4 +142,18 @@ test('表示更新が届かなければ状態を再確認し、応答なしな�
   receive({ type: 'state', isLoading: false, loadingStopped: false, viewRevision: 6 });
   assert.doesNotMatch(context.view, /host did not respond|spinner/);
   assert.equal(timers.size, 0);
+});
+
+test('画面幅に合わせて表とカードの片方だけを生成する', () => {
+  const table = dashboard().renderDependencyTable(packages);
+  assert.match(table, /tableScroller/);
+  assert.doesNotMatch(table, /packageCards/);
+  const cards = dashboard({}, true).renderDependencyTable(packages);
+  assert.match(cards, /packageCards/);
+  assert.doesNotMatch(cards, /tableScroller/);
+});
+
+test('非表示列のために日付を変換しない', () => {
+  const item = { ...packages[0], get resolvedPublishedAt() { throw new Error('hidden column'); } };
+  assert.match(dashboard().renderDependencyTable([item]), /alpha/);
 });

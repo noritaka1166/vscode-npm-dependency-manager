@@ -1291,6 +1291,7 @@ select, input { min-height: 34px; padding: 6px 9px; }
 .name { font-weight: 600; }
 .emptyState { display: grid; justify-items: center; gap: 8px; padding: 40px 16px; text-align: center; border: 1px dashed var(--vscode-widget-border, #666); border-radius: 8px; }
 .emptyState p { color: var(--vscode-descriptionForeground); margin: 0 0 8px; }
+#dependencyTable [hidden] { display: none; }
 .packageCards { display: none; }
 .updateResult { padding: 10px 14px; }
 .updateResult details > summary { cursor: pointer; color: var(--vscode-descriptionForeground); min-height: 24px; }
