@@ -6,6 +6,8 @@
 
 npm-dependency-manager は、VS Code の中で npm dependencies を確認するための拡張機能です。ワークスペース内の `package.json` を見つけ、選択した `package.json` のパッケージ一覧をサイドバーに表示し、エディタ側のダッシュボードで更新候補、package-lock 情報、README、ダウンロード数、セキュリティ関連の情報を確認できます。
 
+表示言語は VS Code の設定に従います。日本語と英語に対応し、その他の言語では英語を表示します。切り替えるにはコマンドパレットで **Configure Display Language** を実行し、表示言語を選んで VS Code を再起動してください。パッケージの README や外部サービスからのメッセージは原文で表示します。
+
 ![npm-dependency-manager demo](https://raw.githubusercontent.com/noritaka1166/vscode-npm-dependency-manager/main/media/demo.gif)
 
 ## パッケージ情報をコピーする

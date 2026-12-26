@@ -1,37 +1,45 @@
 (() => {
   const vscode = acquireVsCodeApi();
   const app = document.getElementById('app');
+  const messages = app.dataset?.l10n ? JSON.parse(decodeURIComponent(app.dataset.l10n)) : {};
+  function t(message, ...args) {
+    if (!Object.hasOwn(messages, message) && !args.length) return message;
+    return (Object.hasOwn(messages, message) ? messages[message] : message).replace(
+      /\{(\d+)\}/g,
+      (_, index) => args[index]
+    );
+  }
   const persistedState = vscode.getState() || {};
   const packageColumn = {
     key: 'package',
-    label: 'Package',
+    label: t('Package'),
     minWidth: 116,
     defaultWidth: 180,
     maxWidth: 520
   };
   const tableColumns = [
-    { key: 'type', label: 'Type', minWidth: 42, defaultWidth: 52, maxWidth: 180 },
-    { key: 'license', label: 'License', minWidth: 86, defaultWidth: 110, maxWidth: 360 },
-    { key: 'current', label: 'Declared', minWidth: 68, defaultWidth: 92, maxWidth: 260 },
-    { key: 'lock', label: 'Lock', minWidth: 70, defaultWidth: 86, maxWidth: 240 },
+    { key: 'type', label: t('Type'), minWidth: 42, defaultWidth: 52, maxWidth: 180 },
+    { key: 'license', label: t('License'), minWidth: 86, defaultWidth: 110, maxWidth: 360 },
+    { key: 'current', label: t('Declared'), minWidth: 68, defaultWidth: 92, maxWidth: 260 },
+    { key: 'lock', label: t('Lock'), minWidth: 70, defaultWidth: 86, maxWidth: 240 },
     {
       key: 'currentPublished',
-      label: 'Current published',
+      label: t('Current published'),
       minWidth: 104,
       defaultWidth: 128,
       maxWidth: 300
     },
-    { key: 'latest', label: 'Latest', minWidth: 68, defaultWidth: 96, maxWidth: 260 },
+    { key: 'latest', label: t('Latest'), minWidth: 68, defaultWidth: 96, maxWidth: 260 },
     {
       key: 'latestPublished',
-      label: 'Latest published',
+      label: t('Latest published'),
       minWidth: 104,
       defaultWidth: 128,
       maxWidth: 300
     },
-    { key: 'update', label: 'Update', minWidth: 68, defaultWidth: 88, maxWidth: 220 },
-    { key: 'risk', label: 'Risk', minWidth: 86, defaultWidth: 120, maxWidth: 420 },
-    { key: 'action', label: 'Action', minWidth: 72, defaultWidth: 88, maxWidth: 220 }
+    { key: 'update', label: t('Update'), minWidth: 68, defaultWidth: 88, maxWidth: 220 },
+    { key: 'risk', label: t('Risk'), minWidth: 86, defaultWidth: 120, maxWidth: 420 },
+    { key: 'action', label: t('Action'), minWidth: 72, defaultWidth: 88, maxWidth: 220 }
   ];
   const allTableColumns = [packageColumn, ...tableColumns];
   const defaultVisibleColumns = ['current', 'latest', 'update', 'risk', 'action'];
@@ -51,24 +59,24 @@
   };
   const filterChoices = {
     filter: [
-      ['all', 'All types'],
-      ['dependencies', 'Production'],
-      ['devDependencies', 'Development']
+      ['all', t('All types')],
+      ['dependencies', t('Production')],
+      ['devDependencies', t('Development')]
     ],
     riskFilter: [
-      ['all', 'Any risk'],
-      ['vulnerable', 'Vulnerable'],
-      ['deprecated', 'Deprecated'],
-      ['notChecked', 'Not checked'],
-      ['ok', 'No known issues']
+      ['all', t('Any risk')],
+      ['vulnerable', t('Vulnerable')],
+      ['deprecated', t('Deprecated')],
+      ['notChecked', t('Not checked')],
+      ['ok', t('No known issues')]
     ],
     updateFilter: [
-      ['all', 'Any update'],
-      ['update', 'Updates available'],
-      ['major', 'Major'],
-      ['minor', 'Minor'],
-      ['patch', 'Patch'],
-      ['current', 'Up to date']
+      ['all', t('Any update')],
+      ['update', t('Updates available')],
+      ['major', t('Major')],
+      ['minor', t('Minor')],
+      ['patch', t('Patch')],
+      ['current', t('Up to date')]
     ]
   };
   let state = {
@@ -127,7 +135,11 @@
       clearTimeout(responseTimer);
       const label = document.querySelector('.inlineLoading p');
       if (label && Number.isInteger(message.completed)) {
-        label.textContent = `Loading registry data… ${message.completed} of ${state.dependencies.length} complete`;
+        label.textContent = t(
+          'Loading registry data… {0} of {1} complete',
+          message.completed,
+          state.dependencies.length
+        );
       }
       monitorLoad();
     }
@@ -152,7 +164,7 @@
         if (state.isLoading) monitorLoad();
       } catch (error) {
         reportWebviewFallback('Dashboard rendering failed', error);
-        renderError(`Could not display dependencies: ${error.message}`);
+        renderError(t('Could not display dependencies: {0}', error.message));
       }
     }
 
@@ -191,7 +203,11 @@
   }
 
   function renderFilterFields() {
-    const labels = { filter: 'Dependency type', riskFilter: 'Risk', updateFilter: 'Update' };
+    const labels = {
+      filter: t('Dependency type'),
+      riskFilter: t('Risk'),
+      updateFilter: t('Update')
+    };
     return Object.entries(filterChoices)
       .map(([key, choices]) => {
         const options = choices
@@ -212,40 +228,40 @@
       <section class="dashboardHeader">
         <div class="headerTitle">
           <h1>npm Packages</h1>
-          <p>Review dependencies. Choose what to update.</p>
+          <p>${t('Review dependencies. Choose what to update.')}</p>
         </div>
         <div class="headerActions">
           <details class="exportPicker">
-            <summary>Export</summary>
+            <summary>${t('Export')}</summary>
             <div class="exportMenu">
-              <button id="exportCsvButton" class="secondaryButton">Dependency report (CSV)</button>
-              <button id="exportSbomButton" class="secondaryButton">Software bill of materials (SBOM)</button>
+              <button id="exportCsvButton" class="secondaryButton">${t('Dependency report (CSV)')}</button>
+              <button id="exportSbomButton" class="secondaryButton">${t('Software bill of materials (SBOM)')}</button>
             </div>
           </details>
-          <button id="refreshAllButton" class="secondaryButton" title="${state.isLoading ? 'Stop loading and keep available data' : 'Reload dependency and security information'}">${state.isLoading ? 'Stop loading' : 'Refresh'}</button>
+          <button id="refreshAllButton" class="secondaryButton" title="${state.isLoading ? t('Stop loading and keep available data') : t('Reload dependency and security information')}">${state.isLoading ? t('Stop loading') : t('Refresh')}</button>
         </div>
       </section>
       <div class="projectBar">
-        <label class="field packageField"><span>Project</span>
+        <label class="field packageField"><span>${t('Project')}</span>
           <select id="packageSelect" ${!state.packageFiles.length ? 'disabled' : ''}>
-            ${state.packageFiles.length ? state.packageFiles.map((file) => `<option value="${escapeAttr(file.path)}" ${file.path === state.selectedPackageJson ? 'selected' : ''}>${escapeHtml(file.label)}</option>`).join('') : '<option>No package.json found</option>'}
+            ${state.packageFiles.length ? state.packageFiles.map((file) => `<option value="${escapeAttr(file.path)}" ${file.path === state.selectedPackageJson ? 'selected' : ''}>${escapeHtml(file.label)}</option>`).join('') : `<option>${t('No package.json found')}</option>`}
           </select>
         </label>
         <span class="projectMeta">${renderCompactStatus(state.packageManager, state.lockInfo)}</span>
       </div>
       <div id="updateStatus">${renderUpdateStatus()}</div>
-      <nav class="overview" aria-label="Quick views">${renderOverview()}</nav>
-      <section class="controlPanel" aria-label="Search and filters">
+      <nav class="overview" aria-label="${t('Quick views')}">${renderOverview()}</nav>
+      <section class="controlPanel" aria-label="${t('Search and filters')}">
         <div class="searchToolbar">
-          <label class="field searchField"><span class="srOnly">Search by package name, description, CVE or GHSA. All terms must match.</span>
-            <input id="searchInput" type="search" value="${escapeAttr(state.searchQuery)}" placeholder="Name, description, CVE or GHSA…" aria-keyshortcuts="/">
+          <label class="field searchField"><span class="srOnly">${t('Search by package name, description, CVE or GHSA. All terms must match.')}</span>
+            <input id="searchInput" type="search" value="${escapeAttr(state.searchQuery)}" placeholder="${t('Name, description, CVE or GHSA…')}" aria-keyshortcuts="/">
           </label>
-          <label class="field sortField"><span class="srOnly">Sort packages</span>
-            <select id="sortSelect" aria-label="Sort packages">
+          <label class="field sortField"><span class="srOnly">${t('Sort packages')}</span>
+            <select id="sortSelect" aria-label="${t('Sort packages')}">
               ${[
-                ['name', 'Name A–Z'],
-                ['updates', 'Major updates first'],
-                ['risk', 'Risk first']
+                ['name', t('Name A–Z')],
+                ['updates', t('Major updates first')],
+                ['risk', t('Risk first')]
               ]
                 .map(
                   ([value, label]) =>
@@ -256,17 +272,17 @@
           </label>
         </div>
         <details id="filtersPanel" class="filtersPanel" ${state.filtersOpen ? 'open' : ''}>
-          <summary>Filters <span id="filterCount">${getActiveFilters().length || ''}</span></summary>
+          <summary>${t('Filters')} <span id="filterCount">${getActiveFilters().length || ''}</span></summary>
           <div class="filterGrid">
             ${renderFilterFields()}
-            <label class="field"><span>License</span><select id="licenseSelect" data-view-filter="licenseFilter">${renderLicenseOptions()}</select></label>
+            <label class="field"><span>${t('License')}</span><select id="licenseSelect" data-view-filter="licenseFilter">${renderLicenseOptions()}</select></label>
           </div>
         </details>
-        <div id="activeFilters" class="activeFilters" aria-label="Active filters">${renderActiveFilters()}</div>
+        <div id="activeFilters" class="activeFilters" aria-label="${t('Active filters')}">${renderActiveFilters()}</div>
       </section>
       <section class="dependencySection">
         <div class="sectionHeader">
-          <div><h2>Dependencies</h2><p id="resultCount" role="status" aria-live="polite">${formatNumber(visibleDependencies.length)} of ${formatNumber(state.dependencies.length)} packages</p></div>
+          <div><h2>${t('Dependencies')}</h2><p id="resultCount" role="status" aria-live="polite">${t('{0} of {1} packages', formatNumber(visibleDependencies.length), formatNumber(state.dependencies.length))}</p></div>
           ${renderColumnPicker()}
         </div>
         <div id="dependencyTable">${renderDependencyContent(visibleDependencies)}</div>
@@ -339,18 +355,18 @@
 
   function renderOverview() {
     const cards = [
-      ['all', 'All packages', state.dependencies.length, 'Browse this project'],
+      ['all', t('All packages'), state.dependencies.length, t('Browse this project')],
       [
         'updates',
-        'Updates available',
+        t('Updates available'),
         filterByUpdate(state.dependencies, 'update').length,
-        'Choose a target version'
+        t('Choose a target version')
       ],
       [
         'risk',
-        'Vulnerable',
+        t('Vulnerable'),
         filterByRisk(state.dependencies, 'vulnerable').length,
-        'Review security findings'
+        t('Review security findings')
       ]
     ];
     return cards
@@ -373,17 +389,17 @@
     const chips = keys.map((key) => {
       let label;
       if (key === 'searchQuery') {
-        label = `Search: ${state[key]}`;
+        label = t('Search: {0}', state[key]);
       } else if (key === 'licenseFilter') {
         const licenseLabel =
-          state[key] === '__unknown__' ? 'Unknown' : getLicenseDisplayValue(state[key]);
-        label = `License: ${licenseLabel}`;
+          state[key] === '__unknown__' ? t('Unknown') : getLicenseDisplayValue(state[key]);
+        label = t('License: {0}', licenseLabel);
       } else {
         label = filterChoices[key].find(([value]) => value === state[key])?.[1] || state[key];
       }
-      return `<button class="filterChip" data-clear-filter="${key}" title="Remove ${escapeAttr(label)}" aria-label="Remove ${escapeAttr(label)}">${escapeHtml(label)} <span aria-hidden="true">×</span></button>`;
+      return `<button class="filterChip" data-clear-filter="${key}" title="${escapeAttr(t('Remove {0}', label))}" aria-label="${escapeAttr(t('Remove {0}', label))}">${escapeHtml(label)} <span aria-hidden="true">×</span></button>`;
     });
-    return `${chips.join('')}<button class="textButton" data-clear-all>Clear all</button>`;
+    return `${chips.join('')}<button class="textButton" data-clear-all>${t('Clear all')}</button>`;
   }
 
   function handleFilterClear(event) {
@@ -482,13 +498,19 @@
     const notices = [];
     if (state.hostUnavailable)
       notices.push(
-        'The VS Code extension host did not respond. Select Refresh or reload the window.'
+        t('The VS Code extension host did not respond. Select Refresh or reload the window.')
       );
     else if (state.loadingStopped) notices.push(state.stopReason);
     const failed = state.dependencies.filter((entry) => entry.registryError);
     if (failed.length)
       notices.push(
-        `Registry lookup failed for ${failed.length} of ${state.dependencies.length}. ${failed[0].name}: ${failed[0].registryError}. Select Refresh to retry.`
+        t(
+          'Registry lookup failed for {0} of {1}. {2}: {3}. Select Refresh to retry.',
+          failed.length,
+          state.dependencies.length,
+          failed[0].name,
+          failed[0].registryError
+        )
       );
     return (
       notices.map((notice) => `<p role="status">${escapeHtml(notice)}</p>`).join('') +
@@ -517,7 +539,11 @@
     const visible = getVisibleDependencies();
     const count = document.getElementById('resultCount');
     if (count)
-      count.textContent = `${formatNumber(visible.length)} of ${formatNumber(state.dependencies.length)} packages`;
+      count.textContent = t(
+        '{0} of {1} packages',
+        formatNumber(visible.length),
+        formatNumber(state.dependencies.length)
+      );
     // Filters preserve sort order. Keep the sanitized rows and their event handlers
     // unless the new result needs a row we have not rendered yet.
     if (filtersOnly && visible.length && visible.every((entry) => renderedRows.has(entry))) {
@@ -677,7 +703,7 @@
 
   function renderDependencyTable(dependencies) {
     if (!dependencies.length) {
-      return `<div class="emptyState"><strong>${state.dependencies.length ? 'No matching packages' : 'No dependencies yet'}</strong><p>${state.dependencies.length ? 'Try another search or remove a filter.' : 'Select a project with dependencies in package.json.'}</p>${getActiveFilters().length ? '<button class="secondaryButton" data-clear-all>Clear search and filters</button>' : ''}</div>`;
+      return `<div class="emptyState"><strong>${state.dependencies.length ? t('No matching packages') : t('No dependencies yet')}</strong><p>${state.dependencies.length ? t('Try another search or remove a filter.') : t('Select a project with dependencies in package.json.')}</p>${getActiveFilters().length ? `<button class="secondaryButton" data-clear-all>${t('Clear search and filters')}</button>` : ''}</div>`;
     }
 
     if (compactView?.matches) {
@@ -712,9 +738,9 @@
 
   function renderPackageCard(dependency) {
     return `<article class="packageCard ${getUpdateRowClass(dependency)}">
-      <div class="cardTitle"><button class="name" data-package="${escapeAttr(dependency.name)}">${escapeHtml(dependency.name)}</button><span class="pill">${dependency.type === 'dependencies' ? 'Production' : 'Development'}</span></div>
-      <p class="cardDescription">${escapeHtml(dependency.description || 'No description available.')}</p>
-      <div class="cardVersions"><span><small>Declared</small>${escapeHtml(dependency.currentVersion)}</span><span aria-hidden="true">→</span><span><small>Latest</small>${escapeHtml(dependency.latestVersion || 'Unknown')}</span></div>
+      <div class="cardTitle"><button class="name" data-package="${escapeAttr(dependency.name)}">${escapeHtml(dependency.name)}</button><span class="pill">${dependency.type === 'dependencies' ? t('Production') : t('Development')}</span></div>
+      <p class="cardDescription">${escapeHtml(dependency.description || t('No description available.'))}</p>
+      <div class="cardVersions"><span><small>${t('Declared')}</small>${escapeHtml(dependency.currentVersion)}</span><span aria-hidden="true">→</span><span><small>${t('Latest')}</small>${escapeHtml(dependency.latestVersion || t('Unknown'))}</span></div>
       <div class="cardFooter"><div class="cardBadges">${renderUpdate(dependency)} ${renderRisk(dependency)}</div>${renderUpdateAction(dependency)}</div>
     </article>`;
   }
@@ -723,7 +749,7 @@
     return `
       <span class="columnHeader" data-column-header="${escapeAttr(column.key)}">
         <span>${escapeHtml(column.label)}</span>
-        <span class="columnResizeHandle" data-column-resize="${escapeAttr(column.key)}" title="Resize ${escapeAttr(column.label)} (arrow keys)" tabindex="0" role="separator" aria-label="Resize ${escapeAttr(column.label)}" aria-orientation="vertical" aria-valuemin="${column.minWidth}" aria-valuemax="${column.maxWidth}" aria-valuenow="${getColumnWidth(column.key)}"></span>
+        <span class="columnResizeHandle" data-column-resize="${escapeAttr(column.key)}" title="${escapeAttr(t('Resize {0} (arrow keys)', column.label))}" tabindex="0" role="separator" aria-label="${escapeAttr(t('Resize {0}', column.label))}" aria-orientation="vertical" aria-valuemin="${column.minWidth}" aria-valuemax="${column.maxWidth}" aria-valuenow="${getColumnWidth(column.key)}"></span>
       </span>
     `;
   }
@@ -731,7 +757,7 @@
   function renderDependencyCell(columnKey, dependency) {
     switch (columnKey) {
       case 'type':
-        return `<span class="pill">${dependency.type === 'dependencies' ? 'dep' : 'dev'}</span>`;
+        return `<span class="pill">${dependency.type === 'dependencies' ? t('dep') : t('dev')}</span>`;
       case 'license':
         return `<span class="licenseCell">${renderLicense(dependency.license)}</span>`;
       case 'current':
@@ -760,14 +786,14 @@
     return `
       <details class="columnPicker">
         <summary>
-          Columns
+          ${t('Columns')}
           <span id="columnSummary">${formatNumber(visibleColumns.length + 1)}</span>
         </summary>
         <div class="columnMenu">
-          <div class="columnPresets"><button class="textButton" data-column-preset="essential">Essential</button><button class="textButton" data-column-preset="all">All columns</button></div>
+          <div class="columnPresets"><button class="textButton" data-column-preset="essential">${t('Essential')}</button><button class="textButton" data-column-preset="all">${t('All columns')}</button></div>
           <label class="columnOption disabled">
             <input type="checkbox" checked disabled>
-            <span>Package</span>
+            <span>${t('Package')}</span>
           </label>
           ${tableColumns
             .map(
@@ -940,21 +966,21 @@
     let updateButtonMarkup = '';
     if (canUpdateDependency(detail)) {
       const disabledAttribute = state.updateBusy ? 'disabled' : '';
-      updateButtonMarkup = `<button class="primaryUpdate updateButton" data-update-package="${escapeAttr(detail.name)}" ${disabledAttribute}>Choose version…</button>`;
+      updateButtonMarkup = `<button class="primaryUpdate updateButton" data-update-package="${escapeAttr(detail.name)}" ${disabledAttribute}>${t('Choose version…')}</button>`;
     }
     app.innerHTML = DOMPurify.sanitize(`
       <div class="detailPage">
         <header class="packageHeader">
-          <button id="backButton" class="backButton" title="Back to dependencies" aria-label="Back to dependencies">‹</button>
+          <button id="backButton" class="backButton" title="${t('Back to dependencies')}" aria-label="${t('Back to dependencies')}">‹</button>
           <div class="packageIdentity">
             <div class="packageTitleLine">
               <h1>${escapeHtml(detail.name)}</h1>
               <span class="risk packageRisk">${renderRisk(detail)}</span>
               ${updateButtonMarkup}
-              <button id="copyPackageButton" class="secondaryButton compactButton">Copy Package Info…</button>
-              <button id="refreshPackageButton" class="secondaryButton compactButton" data-package="${escapeAttr(detail.name)}" title="Clear cache and reload this package">Refresh</button>
+              <button id="copyPackageButton" class="secondaryButton compactButton">${t('Copy Package Info…')}</button>
+              <button id="refreshPackageButton" class="secondaryButton compactButton" data-package="${escapeAttr(detail.name)}" title="${t('Clear cache and reload this package')}">${t('Refresh')}</button>
             </div>
-            <p>${escapeHtml(detail.description || 'No description provided.')}</p>
+            <p>${escapeHtml(detail.description || t('No description provided.'))}</p>
           </div>
         </header>
 
@@ -967,43 +993,43 @@
 
           <aside class="packageSidebar">
             <section class="sideSection">
-              <h2>Install</h2>
+              <h2>${t('Install')}</h2>
               <code class="installCommand">${escapeHtml(detail.installCommand || `npm install ${detail.name}`)}</code>
             </section>
 
             <section class="sideSection">
-              <h2>Versions</h2>
+              <h2>${t('Versions')}</h2>
               <dl class="facts">
-                <div><dt>Resolved</dt><dd>${escapeHtml(detail.resolvedVersion || 'Unavailable')}</dd></div>
-                ${detail.referenceVersion && detail.referenceVersion !== detail.resolvedVersion ? `<div><dt>Metadata reference version</dt><dd>${escapeHtml(detail.referenceVersion)}</dd></div>` : ''}
-                <div><dt>Resolved published</dt><dd>${renderDate(detail.resolvedPublishedAt)}</dd></div>
-                <div><dt>Latest</dt><dd>${escapeHtml(detail.latestVersion || '-')}</dd></div>
-                <div><dt>Latest published</dt><dd>${renderDate(detail.latestPublishedAt)}</dd></div>
-                <div><dt>Update</dt><dd>${renderUpdate(detail)}</dd></div>
-                ${detail.license ? `<div><dt>License</dt><dd>${escapeHtml(detail.license)}</dd></div>` : ''}
+                <div><dt>${t('Resolved')}</dt><dd>${escapeHtml(detail.resolvedVersion || t('Unavailable'))}</dd></div>
+                ${detail.referenceVersion && detail.referenceVersion !== detail.resolvedVersion ? `<div><dt>${t('Metadata reference version')}</dt><dd>${escapeHtml(detail.referenceVersion)}</dd></div>` : ''}
+                <div><dt>${t('Resolved published')}</dt><dd>${renderDate(detail.resolvedPublishedAt)}</dd></div>
+                <div><dt>${t('Latest')}</dt><dd>${escapeHtml(detail.latestVersion || '-')}</dd></div>
+                <div><dt>${t('Latest published')}</dt><dd>${renderDate(detail.latestPublishedAt)}</dd></div>
+                <div><dt>${t('Update')}</dt><dd>${renderUpdate(detail)}</dd></div>
+                ${detail.license ? `<div><dt>${t('License')}</dt><dd>${escapeHtml(detail.license)}</dd></div>` : ''}
               </dl>
             </section>
 
             ${renderDependencyTreeContext(detail)}
 
             <section class="sideSection">
-              <h2>Lockfile</h2>
+              <h2>${t('Lockfile')}</h2>
               <dl class="facts">
-                <div><dt>Manager</dt><dd>${renderPackageManager(detail.packageManager)}</dd></div>
-                <div><dt>Status</dt><dd>${renderLockBadge(detail)}</dd></div>
-                ${detail?.lockInfo.label ? `<div><dt>File</dt><dd>${escapeHtml(detail.lockInfo.label)}</dd></div>` : ''}
+                <div><dt>${t('Manager')}</dt><dd>${renderPackageManager(detail.packageManager)}</dd></div>
+                <div><dt>${t('Status')}</dt><dd>${renderLockBadge(detail)}</dd></div>
+                ${detail?.lockInfo.label ? `<div><dt>${t('File')}</dt><dd>${escapeHtml(detail.lockInfo.label)}</dd></div>` : ''}
                 ${detail?.lockInfo.lockfileVersion ? `<div><dt>lockfileVersion</dt><dd>${escapeHtml(detail.lockInfo.lockfileVersion)}</dd></div>` : ''}
-                ${detail.lockPath ? `<div><dt>Package path</dt><dd>${escapeHtml(detail.lockPath)}</dd></div>` : ''}
-                ${detail.lockResolved ? `<div><dt>Tarball</dt><dd><a href="${escapeAttr(detail.lockResolved)}">${escapeHtml(shortenUrl(detail.lockResolved))}</a></dd></div>` : ''}
-                ${detail.lockIntegrity ? `<div><dt>Integrity</dt><dd><code class="integrity">${escapeHtml(detail.lockIntegrity)}</code></dd></div>` : ''}
+                ${detail.lockPath ? `<div><dt>${t('Package path')}</dt><dd>${escapeHtml(detail.lockPath)}</dd></div>` : ''}
+                ${detail.lockResolved ? `<div><dt>${t('Tarball')}</dt><dd><a href="${escapeAttr(detail.lockResolved)}">${escapeHtml(shortenUrl(detail.lockResolved))}</a></dd></div>` : ''}
+                ${detail.lockIntegrity ? `<div><dt>${t('Integrity')}</dt><dd><code class="integrity">${escapeHtml(detail.lockIntegrity)}</code></dd></div>` : ''}
                 ${renderLockFlags(detail)}
               </dl>
             </section>
 
             <section class="sideSection">
-              <h2>Downloads</h2>
+              <h2>${t('Downloads')}</h2>
               <dl class="facts">
-                <div><dt>Weekly downloads</dt><dd>${formatNumber(detail.weeklyDownloads)}</dd></div>
+                <div><dt>${t('Weekly downloads')}</dt><dd>${formatNumber(detail.weeklyDownloads)}</dd></div>
               </dl>
             </section>
 
@@ -1012,11 +1038,11 @@
             ${renderSecurity(detail)}
 
             <section class="sideSection">
-              <h2>Links</h2>
+              <h2>${t('Links')}</h2>
               <nav class="packageLinks">
                 <a href="${escapeAttr(detail.npmUrl)}">npm</a>
-                ${detail.homepage ? `<a href="${escapeAttr(detail.homepage)}">Homepage</a>` : ''}
-                ${detail.repository ? `<a href="${escapeAttr(detail.repository)}">Repository</a>` : ''}
+                ${detail.homepage ? `<a href="${escapeAttr(detail.homepage)}">${t('Homepage')}</a>` : ''}
+                ${detail.repository ? `<a href="${escapeAttr(detail.repository)}">${t('Repository')}</a>` : ''}
               </nav>
             </section>
           </aside>
@@ -1086,9 +1112,9 @@
     const spinner = document.createElement('div');
     spinner.className = 'spinner';
     const text = document.createElement('p');
-    text.textContent = String(message || 'Loading...');
+    text.textContent = String(message || t('Loading...'));
     const back = document.createElement('button');
-    back.textContent = 'Back to dependencies';
+    back.textContent = t('Back to dependencies');
     back.addEventListener('click', () => vscode.postMessage({ type: 'backToList' }));
     container.append(spinner, text, back);
     app.replaceChildren(container);
@@ -1098,7 +1124,7 @@
     return `
       <div class="inlineLoading" role="status" aria-live="polite">
         <div class="spinner"></div>
-        <p>${escapeHtml(message || 'Loading...')}</p>
+        <p>${escapeHtml(message || t('Loading...'))}</p>
       </div>
     `;
   }
@@ -1110,7 +1136,7 @@
     text.textContent = String(message || '');
     const retryButton = document.createElement('button');
     retryButton.id = 'retryButton';
-    retryButton.textContent = 'Back to dependencies';
+    retryButton.textContent = t('Back to dependencies');
     retryButton.addEventListener('click', () => vscode.postMessage({ type: 'backToList' }));
     container.append(text, retryButton);
     app.replaceChildren(container);
@@ -1120,7 +1146,7 @@
     const options = Array.isArray(state.licenseOptions) ? state.licenseOptions : [];
     const selected = state.licenseFilter || 'all';
     return [
-      `<option value="all" ${selected === 'all' ? 'selected' : ''}>All licenses</option>`,
+      `<option value="all" ${selected === 'all' ? 'selected' : ''}>${t('All licenses')}</option>`,
       ...options.map(
         (option) =>
           `<option value="${escapeAttr(option.value)}" ${selected === option.value ? 'selected' : ''}>${escapeHtml(option.label)}</option>`
@@ -1132,7 +1158,7 @@
     const managerLabel = formatPackageManager(packageManager);
     const lockLabel = lockInfo?.exists
       ? lockInfo.label || packageManager?.lockfile || 'lockfile'
-      : 'no lock';
+      : t('no lock');
     return `${escapeHtml(managerLabel)} / ${escapeHtml(lockLabel)}`;
   }
 
@@ -1171,11 +1197,11 @@
   function renderRisk(dependency) {
     const badges = [];
     if (dependency.deprecated) {
-      badges.push('<span class="badge deprecated">deprecated</span>');
+      badges.push(`<span class="badge deprecated">${t('deprecated')}</span>`);
     }
     if (dependency.auditStatus === 'vulnerable') {
       badges.push(
-        `<span class="badge vulnerable">${escapeHtml(dependency.maxSeverity || 'vuln')}</span>`
+        `<span class="badge vulnerable">${escapeHtml(t(dependency.maxSeverity || 'vuln'))}</span>`
       );
     }
     if (hasOsv(dependency)) {
@@ -1187,7 +1213,7 @@
       badges.push(`<span class="badge kev">KEV</span>`);
     }
     if (hasSsvc(dependency)) {
-      badges.push('<span class="badge ssvc">SSVC</span>');
+      badges.push(`<span class="badge ssvc">SSVC</span>`);
     }
     if (Number.isFinite(dependency.securitySignals?.maxEpss?.epss)) {
       badges.push(
@@ -1196,16 +1222,16 @@
     }
     if (dependency.transitiveVulnerabilityCount) {
       badges.push(
-        `<span class="badge transitive">${escapeHtml(dependency.transitiveMaxSeverity || 'transitive')} ${formatNumber(dependency.transitiveVulnerabilityCount)}</span>`
+        `<span class="badge transitive">${escapeHtml(t(dependency.transitiveMaxSeverity || 'transitive'))} ${formatNumber(dependency.transitiveVulnerabilityCount)}</span>`
       );
     }
     if (dependency.auditStatus === 'unknown') {
-      badges.push('<span class="badge unknown">not checked</span>');
+      badges.push(`<span class="badge unknown">${t('not checked')}</span>`);
     }
     if (dependency.osvStatus === 'error' || dependency.transitiveOsvStatus === 'error') {
-      badges.push('<span class="badge unknown">OSV unavailable</span>');
+      badges.push(`<span class="badge unknown">${t('OSV unavailable')}</span>`);
     }
-    return badges.length ? badges.join('') : '<span class="badge ok">ok</span>';
+    return badges.length ? badges.join('') : `<span class="badge ok">${t('ok')}</span>`;
   }
 
   function hasOsv(dependency) {
@@ -1225,12 +1251,12 @@
 
   function renderLockBadge(dependency) {
     if (dependency.lockStatus === 'locked') {
-      return `<span class="lockBadge locked" title="${escapeAttr(dependency.lockPath || 'Locked in package-lock.json')}">locked</span>`;
+      return `<span class="lockBadge locked" title="${escapeAttr(dependency.lockPath || t('Locked in package-lock.json'))}">${t('locked')}</span>`;
     }
     if (dependency.lockStatus === 'notParsed') {
-      return '<span class="lockBadge unlocked" title="A lockfile was detected, but per-package lock details are currently available for npm only.">detected</span>';
+      return `<span class="lockBadge unlocked" title="${t('A lockfile was detected, but per-package lock details are currently available for npm only.')}">${t('detected')}</span>`;
     }
-    return '<span class="lockBadge unlocked" title="Not found in package-lock.json">unlocked</span>';
+    return `<span class="lockBadge unlocked" title="${t('Not found in package-lock.json')}">${t('unlocked')}</span>`;
   }
 
   function renderLockFlags(detail) {
@@ -1248,7 +1274,7 @@
       return '';
     }
     const flagBadges = flags.map(renderLockFlag).join('');
-    return `<div><dt>Flags</dt><dd>${flagBadges}</dd></div>`;
+    return `<div><dt>${t('Flags')}</dt><dd>${flagBadges}</dd></div>`;
   }
 
   function renderLockFlag(flag) {
@@ -1262,26 +1288,29 @@
 
     const facts = [];
     if (detail.dependencyPath) {
-      facts.push(renderFact('Path', escapeHtml(detail.dependencyPath)));
+      facts.push(renderFact(t('Path'), escapeHtml(detail.dependencyPath)));
     }
     if (detail.parentName) {
       facts.push(
-        renderFact('Required by', escapeHtml(`${detail.parentName}@${detail.parentVersion || '-'}`))
+        renderFact(
+          t('Required by'),
+          escapeHtml(`${detail.parentName}@${detail.parentVersion || '-'}`)
+        )
       );
     }
     if (detail.currentVersion) {
-      facts.push(renderFact('Requested range', escapeHtml(detail.currentVersion)));
+      facts.push(renderFact(t('Requested range'), escapeHtml(detail.currentVersion)));
     }
     if (detail.resolvedFromVersion) {
-      facts.push(renderFact('Parent manifest', escapeHtml(detail.resolvedFromVersion)));
+      facts.push(renderFact(t('Parent manifest'), escapeHtml(detail.resolvedFromVersion)));
     }
     if (Number.isFinite(detail.dependencyDepth)) {
-      facts.push(renderFact('Depth', formatNumber(detail.dependencyDepth)));
+      facts.push(renderFact(t('Depth'), formatNumber(detail.dependencyDepth)));
     }
 
     return `
       <section class="sideSection">
-        <h2>Dependency Tree</h2>
+        <h2>${t('Dependency Tree')}</h2>
         <dl class="facts">
           ${facts.join('')}
         </dl>
@@ -1299,30 +1328,30 @@
     const keywords = detail.keywords || [];
     const facts = [];
 
-    addTextFact(facts, 'Publisher', detail.publisher);
-    addTextFact(facts, 'Author', detail.author);
+    addTextFact(facts, t('Publisher'), detail.publisher);
+    addTextFact(facts, t('Author'), detail.author);
     if (maintainers.length) {
-      facts.push(renderFact('Maintainers', renderLimitedChips(maintainers, 6)));
+      facts.push(renderFact(t('Maintainers'), renderLimitedChips(maintainers, 6)));
     }
     if (detail.createdAt) {
-      facts.push(renderFact('Created', renderDate(detail.createdAt)));
+      facts.push(renderFact(t('Created'), renderDate(detail.createdAt)));
     }
     if (detail.modifiedAt) {
-      facts.push(renderFact('Modified', renderDate(detail.modifiedAt)));
+      facts.push(renderFact(t('Modified'), renderDate(detail.modifiedAt)));
     }
     if (Number.isFinite(detail.versionCount)) {
-      facts.push(renderFact('Versions', formatNumber(detail.versionCount)));
+      facts.push(renderFact(t('Versions'), formatNumber(detail.versionCount)));
     }
     if (distTags.length) {
-      facts.push(renderFact('Dist tags', distTags.map(renderDistTag).join('')));
+      facts.push(renderFact(t('Dist tags'), distTags.map(renderDistTag).join('')));
     }
     if (keywords.length) {
-      facts.push(renderFact('Keywords', renderLimitedChips(keywords, 12)));
+      facts.push(renderFact(t('Keywords'), renderLimitedChips(keywords, 12)));
     }
 
     return `
       <section class="sideSection npmMetadata">
-        <h2>npm Metadata</h2>
+        <h2>${t('npm Metadata')}</h2>
         <dl class="facts">
           ${facts.join('')}
         </dl>
@@ -1339,7 +1368,7 @@
   function renderLimitedChips(values, limit) {
     const chips = values.slice(0, limit).map(renderMetadataChip).join('');
     const remainder = values.length - limit;
-    return remainder > 0 ? `${chips}<small>+${remainder} more</small>` : chips;
+    return remainder > 0 ? `${chips}<small>${t('+{0} more', remainder)}</small>` : chips;
   }
 
   function renderMetadataChip(value) {
@@ -1355,32 +1384,32 @@
     if (!type) {
       type = dependency.status === 'update' ? 'unknown' : 'current';
     }
-    const label = dependency.updateLabel || type;
+    const label = t(dependency.updateLabel || type);
     return `<span class="updateBadge ${escapeAttr(type)}">${escapeHtml(label)}</span>`;
   }
 
   function renderLicense(license) {
     const value = getLicenseDisplayValue(license);
-    const className = value === 'Unknown' ? 'unknown' : 'known';
+    const className = value === t('Unknown') ? 'unknown' : 'known';
     return `<span class="licenseBadge ${className}" title="${escapeAttr(value)}">${escapeHtml(value)}</span>`;
   }
 
   function getLicenseFilterValue(license) {
     const value = getLicenseDisplayValue(license);
-    return value === 'Unknown' ? '__unknown__' : value;
+    return value === t('Unknown') ? '__unknown__' : value;
   }
 
   function getLicenseDisplayValue(license) {
     const value = String(license || '').trim();
-    return value || 'Unknown';
+    return value || t('Unknown');
   }
 
   function renderUpdateAction(dependency) {
     if (!canUpdateDependency(dependency)) {
-      return '<span class="mutedDash">-</span>';
+      return `<span class="mutedDash">-</span>`;
     }
 
-    return `<button class="secondaryButton compactButton updateButton" data-update-package="${escapeAttr(dependency.name)}" ${state.updateBusy ? 'disabled' : ''} title="Choose a version of ${escapeAttr(dependency.name)}">Update…</button>`;
+    return `<button class="secondaryButton compactButton updateButton" data-update-package="${escapeAttr(dependency.name)}" ${state.updateBusy ? 'disabled' : ''} title="${escapeAttr(t('Choose a version of {0}', dependency.name))}">${t('Update…')}</button>`;
   }
 
   function canUpdateDependency(dependency) {
@@ -1396,31 +1425,31 @@
     const result = state.updateResult;
     if (!result) return '';
     const labels = {
-      running: 'Updating',
-      succeeded: 'Command succeeded',
-      failed: 'Update failed',
-      unknown: 'Result unconfirmed'
+      running: t('Updating'),
+      succeeded: t('Command succeeded'),
+      failed: t('Update failed'),
+      unknown: t('Result unconfirmed')
     };
     const status = Object.hasOwn(labels, result.status) ? result.status : 'unknown';
     const versionText = (value) => {
       if (!value) {
-        return 'Unavailable';
+        return t('Unavailable');
       }
       if (value.resolvedVersion) {
         return `${value.resolvedVersion} (package.json: ${value.range})`;
       }
-      return `package.json: ${value.range} · Resolved version unavailable`;
+      return `package.json: ${value.range} · ${t('Resolved version unavailable')}`;
     };
     return `<section class="updateResult ${status}" role="status" aria-live="polite">
       <strong>${labels[status]}: ${escapeHtml(result.name)}</strong>
-      <p class="resultVersion">${escapeHtml(versionText(result.before))}${status !== 'running' ? ` → ${escapeHtml(versionText(result.after))}` : ` → Target ${escapeHtml(result.targetVersion)}`}</p>
-      <details ${status === 'failed' || status === 'unknown' || result.readError || result.refreshError ? 'open' : ''}><summary>Update details</summary>
+      <p class="resultVersion">${escapeHtml(versionText(result.before))}${status !== 'running' ? ` → ${escapeHtml(versionText(result.after))}` : ` → ${t('Target')} ${escapeHtml(result.targetVersion)}`}</p>
+      <details ${status === 'failed' || status === 'unknown' || result.readError || result.refreshError ? 'open' : ''}><summary>${t('Update details')}</summary>
       <p>${escapeHtml(result.message)}</p><dl>
-        <div><dt>Target</dt><dd>${escapeHtml(result.targetVersion)}</dd></div>
-        <div><dt>Before</dt><dd>${escapeHtml(versionText(result.before))}</dd></div>
-        ${status !== 'running' ? `<div><dt>After</dt><dd>${escapeHtml(versionText(result.after))}</dd></div>` : ''}
+        <div><dt>${t('Target')}</dt><dd>${escapeHtml(result.targetVersion)}</dd></div>
+        <div><dt>${t('Before')}</dt><dd>${escapeHtml(versionText(result.before))}</dd></div>
+        ${status !== 'running' ? `<div><dt>${t('After')}</dt><dd>${escapeHtml(versionText(result.after))}</dd></div>` : ''}
       </dl></details>
-      ${result.refreshing ? '<p>Refreshing dependency and security information…</p>' : ''}
+      ${result.refreshing ? `<p>${t('Refreshing dependency and security information…')}</p>` : ''}
       ${result.readError ? `<p>${escapeHtml(result.readError)}</p>` : ''}
       ${result.refreshError ? `<p>${escapeHtml(result.refreshError)}</p>` : ''}
     </section>`;
@@ -1473,7 +1502,7 @@
       detail.osvStatus !== 'error' &&
       detail.transitiveOsvStatus !== 'error'
     ) {
-      return '<section class="sideSection security okPanel"><h2>Security</h2><p>No deprecation or known vulnerability signals found for the resolved version.</p></section>';
+      return `<section class="sideSection security okPanel"><h2>${t('Security')}</h2><p>${t('No deprecation or known vulnerability signals found for the resolved version.')}</p></section>`;
     }
 
     const content = [
@@ -1481,11 +1510,15 @@
       renderDeprecatedNotice(detail),
       renderUnknownAuditNotice(detail),
       renderOsvErrorNotice(detail),
-      renderAdvisoryGroup('npm audit advisories', vulnerabilities, 'npm'),
-      renderAdvisoryGroup('OSV vulnerabilities', osvVulnerabilities, 'osv'),
-      renderAdvisoryGroup('Transitive vulnerabilities', transitiveVulnerabilities, 'transitiveNpm'),
+      renderAdvisoryGroup(t('npm audit advisories'), vulnerabilities, 'npm'),
+      renderAdvisoryGroup(t('OSV vulnerabilities'), osvVulnerabilities, 'osv'),
       renderAdvisoryGroup(
-        'Transitive OSV vulnerabilities',
+        t('Transitive vulnerabilities'),
+        transitiveVulnerabilities,
+        'transitiveNpm'
+      ),
+      renderAdvisoryGroup(
+        t('Transitive OSV vulnerabilities'),
         transitiveOsvVulnerabilities,
         'osv',
         true
@@ -1494,7 +1527,7 @@
 
     return `
       <section class="sideSection security">
-        <h2>Security</h2>
+        <h2>${t('Security')}</h2>
         ${content}
       </section>
     `;
@@ -1504,8 +1537,8 @@
     if (!detail.deprecated) {
       return '';
     }
-    const message = detail.deprecatedMessage || 'This package version is deprecated.';
-    return `<div class="notice deprecatedNotice"><strong>Deprecated</strong><p>${escapeHtml(message)}</p></div>`;
+    const message = detail.deprecatedMessage || t('This package version is deprecated.');
+    return `<div class="notice deprecatedNotice"><strong>${t('Deprecated')}</strong><p>${escapeHtml(message)}</p></div>`;
   }
 
   function renderUnknownAuditNotice(detail) {
@@ -1516,14 +1549,16 @@
       detail.auditError ||
       detail.osvError ||
       detail.transitiveOsvError ||
-      'A resolved version was not available. Add or update package-lock.json for more accurate audit results.';
-    return `<div class="notice unknownNotice"><strong>Vulnerabilities not checked</strong><p>${escapeHtml(message)}</p></div>`;
+      t(
+        'A resolved version was not available. Add or update package-lock.json for more accurate audit results.'
+      );
+    return `<div class="notice unknownNotice"><strong>${t('Vulnerabilities not checked')}</strong><p>${escapeHtml(message)}</p></div>`;
   }
 
   function renderOsvErrorNotice(detail) {
     if (detail.osvStatus !== 'error' && detail.transitiveOsvStatus !== 'error') return '';
     const message = [detail.osvError, detail.transitiveOsvError].filter(Boolean).join('; ');
-    return `<div class="notice unknownNotice"><strong>OSV lookup incomplete</strong><p>${escapeHtml(message)}</p><p>Reopen package details or refresh to retry.</p></div>`;
+    return `<div class="notice unknownNotice"><strong>${t('OSV lookup incomplete')}</strong><p>${escapeHtml(message)}</p><p>${t('Reopen package details or refresh to retry.')}</p></div>`;
   }
 
   function renderSecuritySignals(signals) {
@@ -1546,7 +1581,7 @@
 
     return `
       <div class="signalPanel">
-        <strong>Risk intelligence</strong>
+        <strong>${t('Risk intelligence')}</strong>
         ${content}
       </div>
     `;
@@ -1563,8 +1598,7 @@
     if (!kev.length) {
       return '';
     }
-    const suffix = kev.length === 1 ? '' : 's';
-    return `<p><span class="badge kev">KEV</span> ${formatNumber(kev.length)} CVE${suffix} listed in CISA Known Exploited Vulnerabilities.</p>`;
+    return `<p><span class="badge kev">KEV</span> ${t(kev.length === 1 ? '{0} CVE listed in CISA Known Exploited Vulnerabilities.' : '{0} CVEs listed in CISA Known Exploited Vulnerabilities.', formatNumber(kev.length))}</p>`;
   }
 
   function renderEpssSummary(epss) {
@@ -1572,35 +1606,34 @@
       return '';
     }
     const percentile = Number.isFinite(epss[0].percentile)
-      ? ` (${Math.round(epss[0].percentile * 100)}th percentile)`
+      ? ` (${t('{0}th percentile', Math.round(epss[0].percentile * 100))})`
       : '';
-    return `<p>Highest EPSS: <strong>${formatPercent(epss[0].epss)}</strong>${percentile}</p>`;
+    return `<p>${t('Highest EPSS')}: <strong>${formatPercent(epss[0].epss)}</strong>${percentile}</p>`;
   }
 
   function renderSsvcSummary(ssvc) {
     if (!ssvc.length) {
       return '';
     }
-    const suffix = ssvc.length === 1 ? '' : 's';
-    return `<p><span class="badge ssvc">SSVC</span> CISA decision points available for ${formatNumber(ssvc.length)} CVE${suffix}.</p>`;
+    return `<p><span class="badge ssvc">SSVC</span> ${t(ssvc.length === 1 ? 'CISA decision points available for {0} CVE.' : 'CISA decision points available for {0} CVEs.', formatNumber(ssvc.length))}</p>`;
   }
 
   function renderKevDetail(entry) {
     const name = entry.vulnerabilityName || `${entry.vendorProject} ${entry.product}`;
-    const date = entry.dateAdded ? ` · added ${escapeHtml(entry.dateAdded)}` : '';
+    const date = entry.dateAdded ? ` · ${t('added {0}', escapeHtml(entry.dateAdded))}` : '';
     return `<p class="signalDetail">${escapeHtml(entry.cve)}: ${escapeHtml(name)}${date}</p>`;
   }
 
   function renderSsvcDetail(entry) {
     const details = [
-      entry.exploitation && `exploitation: ${entry.exploitation}`,
-      entry.automatable && `automatable: ${entry.automatable}`,
-      entry.technicalImpact && `technical impact: ${entry.technicalImpact}`
+      entry.exploitation && `${t('exploitation')}: ${entry.exploitation}`,
+      entry.automatable && `${t('automatable')}: ${entry.automatable}`,
+      entry.technicalImpact && `${t('technical impact')}: ${entry.technicalImpact}`
     ]
       .filter(Boolean)
       .join(' · ');
     const version = entry.version ? ` · SSVC ${entry.version}` : '';
-    return `<p class="signalDetail">${escapeHtml(entry.cve)}: ${escapeHtml(details || 'decision points available')}${escapeHtml(version)}</p>`;
+    return `<p class="signalDetail">${escapeHtml(entry.cve)}: ${escapeHtml(details || t('decision points available'))}${escapeHtml(version)}</p>`;
   }
 
   function renderAdvisoryGroup(title, advisories, kind, transitive = false) {
@@ -1626,7 +1659,7 @@
       <article class="advisory ${className} ${escapeAttr(advisory.severity || 'unknown')}">
         <div>
           <strong>${escapeHtml(heading)}</strong>
-          <span>${escapeHtml(advisory.severity || 'unknown')}</span>
+          <span>${escapeHtml(t(advisory.severity || 'unknown'))}</span>
         </div>
         ${details}
       </article>
@@ -1651,13 +1684,13 @@
     if (kind === 'osv' && advisory.cves?.length) {
       details.push(`<p>CVEs: ${advisory.cves.map(renderMetadataChip).join('')}</p>`);
     }
-    addAdvisoryDetail(details, 'Vulnerable', advisory.vulnerableVersions);
-    addAdvisoryDetail(details, 'Patched', advisory.patchedVersions);
+    addAdvisoryDetail(details, t('Vulnerable'), advisory.vulnerableVersions);
+    addAdvisoryDetail(details, t('Patched'), advisory.patchedVersions);
     if (kind !== 'npm') {
-      addAdvisoryDetail(details, 'Path', advisory.packagePath);
+      addAdvisoryDetail(details, t('Path'), advisory.packagePath);
     }
     if (advisory.url) {
-      details.push(`<a href="${escapeAttr(advisory.url)}">Advisory</a>`);
+      details.push(`<a href="${escapeAttr(advisory.url)}">${t('Advisory')}</a>`);
     }
     return details.join('');
   }

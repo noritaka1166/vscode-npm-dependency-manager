@@ -1,3 +1,4 @@
+const { configureL10n, t } = require('./lib/l10n');
 const vscode = require('vscode');
 const { randomBytes } = require('node:crypto');
 const timers = require('node:timers');
@@ -32,6 +33,7 @@ const markdown = new MarkdownIt({
 });
 
 function activate(context) {
+  configureL10n(vscode.l10n);
   const model = new NpmWorkspaceModel(context);
   const panel = new DashboardPanel(context, model);
   const tree = new DependenciesTreeProvider(model);
@@ -68,11 +70,11 @@ function activate(context) {
     }),
     vscode.commands.registerCommand('workspaceNpmSidebar.copyPackageInfo', async (item) => {
       const manager = model.packageManager;
-      const dependency = item?.dependency || (await pickPackage(model, 'Copy Package Info'));
+      const dependency = item?.dependency || (await pickPackage(model, t('Copy Package Info')));
       if (dependency) await copyPackageInfo(vscode, packageCopyItems(dependency, manager));
     }),
     vscode.commands.registerCommand('workspaceNpmSidebar.openPackage', async (dependency) => {
-      dependency ??= await pickPackage(model, 'Open Package');
+      dependency ??= await pickPackage(model, t('Open Package'));
       if (dependency?.name) {
         await panel.showPackage(dependency.name, dependency);
       }
@@ -88,8 +90,8 @@ async function pickPackage(model, title) {
   if (!model.allDependencies.length) {
     vscode.window.showInformationMessage(
       model.isLoading
-        ? 'Loading packages. Try again shortly.'
-        : 'Select a package.json with dependencies first.'
+        ? t('Loading packages. Try again shortly.')
+        : t('Select a package.json with dependencies first.')
     );
     return;
   }
@@ -100,11 +102,11 @@ async function pickPackage(model, title) {
       description: `${dependency.type} · ${dependency.currentVersion}`,
       dependency
     })),
-    { title, placeHolder: 'Choose a direct dependency' }
+    { title, placeHolder: t('Choose a direct dependency') }
   );
   if (choice && project !== model.selectedPackageJson) {
     vscode.window.showInformationMessage(
-      'The selected project changed. Choose the dependency again.'
+      t('The selected project changed. Choose the dependency again.')
     );
     return;
   }
@@ -118,7 +120,7 @@ function deactivate() {
 async function openExternalUrl(value) {
   const url = String(value || '').trim();
   if (!/^(https?:|mailto:)/i.test(url)) {
-    throw new Error('Only external http, https, and mailto links can be opened.');
+    throw new Error(t('Only external http, https, and mailto links can be opened.'));
   }
 
   await vscode.env.openExternal(vscode.Uri.parse(url));
@@ -161,7 +163,7 @@ class NpmWorkspaceModel {
     const network = this.network;
     this.loadingStopped = false;
     this.isLoading = true;
-    this.message = 'Finding package.json files...';
+    this.message = t('Finding package.json files...');
     this.emit();
 
     let packageFiles;
@@ -183,7 +185,7 @@ class NpmWorkspaceModel {
       this.dependencies = [];
       this.allDependencies = [];
       this.isLoading = false;
-      this.message = 'No package.json files found in this workspace.';
+      this.message = t('No package.json files found in this workspace.');
       this.emit();
       return;
     }
@@ -209,20 +211,24 @@ class NpmWorkspaceModel {
     // completed for longer than that, regardless of the size of the project.
     if (this.registryProgress && Date.now() - this.registryProgress.at > 20000) {
       this.stopLoading(
-        'Registry lookup stalled for over 20 seconds. Results may be incomplete. Select Refresh to retry.'
+        t(
+          'Registry lookup stalled for over 20 seconds. Results may be incomplete. Select Refresh to retry.'
+        )
       );
       return false;
     }
     return true;
   }
 
-  stopLoading(reason = 'Loading stopped. Results may be incomplete. Select Refresh to try again.') {
+  stopLoading(
+    reason = t('Loading stopped. Results may be incomplete. Select Refresh to try again.')
+  ) {
     if (!this.isLoading) return;
     this.clearCaches();
     this.isLoading = false;
     this.loadingStopped = Boolean(this.packageJson);
     this.stopReason = reason;
-    this.message = this.packageJson ? '' : 'Loading stopped. Select Refresh to try again.';
+    this.message = this.packageJson ? '' : t('Loading stopped. Select Refresh to try again.');
     this.emit();
   }
 
@@ -354,7 +360,7 @@ class NpmWorkspaceModel {
     this.packageJson = undefined;
     this.allDependencies = [];
     this.dependencies = [];
-    this.message = 'Reading package.json and lockfile...';
+    this.message = t('Reading package.json and lockfile...');
     this.emit();
 
     try {
@@ -395,7 +401,7 @@ class NpmWorkspaceModel {
         refreshTimer = undefined;
         if (loadId !== this.loadId) return;
         const sources = this.registryProgress ? ['npm registry', ...waiting] : waiting;
-        this.message = `Waiting for ${sources.join(', ')}…`;
+        this.message = t('Waiting for {0}…', sources.join(', '));
         this.allDependencies = snapshot();
         this.applyDependencyView();
       };
@@ -450,7 +456,7 @@ class NpmWorkspaceModel {
 
   createSbom(format = 'cyclonedx') {
     if (!this.selectedPackageJson || !this.packageJson) {
-      throw new Error('Select a package.json before exporting an SBOM.');
+      throw new Error(t('Select a package.json before exporting an SBOM.'));
     }
 
     const input = {
@@ -468,7 +474,7 @@ class NpmWorkspaceModel {
 
   createDependencyReportCsv(scope = 'all') {
     if (!this.selectedPackageJson || !this.packageJson) {
-      throw new Error('Select a package.json before exporting a dependency report.');
+      throw new Error(t('Select a package.json before exporting a dependency report.'));
     }
     return createDependencyReportCsv(
       scope === 'filtered' ? this.dependencies : this.allDependencies
@@ -824,21 +830,21 @@ class NpmWorkspaceModel {
 
   async getUpdateContext(name, packageJsonPath) {
     if (!this.packageFiles.some((file) => file.path === packageJsonPath)) {
-      throw new Error('Select a package.json before running an update.');
+      throw new Error(t('Select a package.json before running an update.'));
     }
     if (
       vscode.workspace.textDocuments.some(
         (document) => document.uri.fsPath === packageJsonPath && document.isDirty
       )
     ) {
-      throw new Error('Save package.json before running an update or reading its result.');
+      throw new Error(t('Save package.json before running an update or reading its result.'));
     }
     const packageJson = await readPackageJson(packageJsonPath);
     const entries = collectDependencyEntries(packageJson, 'all').filter(
       (entry) => entry.name === name
     );
     if (entries.length !== 1)
-      throw new Error(`${name} must belong to exactly one direct dependency group.`);
+      throw new Error(t('{0} must belong to exactly one direct dependency group.', name));
     const dependency = entries[0];
     const lockInfo = await readLockInfo(packageJsonPath, packageJson);
     return {
@@ -894,7 +900,7 @@ class DependenciesTreeProvider {
       if (item.ancestry.includes(item.dependency.name)) {
         return [
           new MessageTreeItem(
-            `Circular dependency: ${[...item.ancestry, item.dependency.name].join(' > ')}`
+            t('Circular dependency: {0}', [...item.ancestry, item.dependency.name].join(' > '))
           )
         ];
       }
@@ -907,7 +913,11 @@ class DependenciesTreeProvider {
         if (!dependencies.length) {
           return [
             new MessageTreeItem(
-              `No dependencies for ${item.dependency.name}@${item.dependency.resolvedVersion || item.dependency.currentVersion || 'latest'}`
+              t(
+                'No dependencies for {0}@{1}',
+                item.dependency.name,
+                item.dependency.resolvedVersion || item.dependency.currentVersion || 'latest'
+              )
             )
           ];
         }
@@ -928,13 +938,13 @@ class DependenciesTreeProvider {
     }
 
     if (!this.model.selectedPackageJson) {
-      return [new MessageTreeItem('No package.json selected')];
+      return [new MessageTreeItem(t('No package.json selected'))];
     }
 
     if (!this.model.dependencies.length) {
       return [
         new MessageTreeItem(
-          this.model.searchQuery ? 'No packages match search' : 'No dependencies found'
+          this.model.searchQuery ? t('No packages match search') : t('No dependencies found')
         )
       ];
     }
@@ -957,7 +967,7 @@ class DependencyTreeItem extends vscode.TreeItem {
     this.contextValue = ancestry.length ? 'transitiveDependency' : 'dependency';
     this.command = {
       command: 'workspaceNpmSidebar.openPackage',
-      title: 'Open Package',
+      title: t('Open Package'),
       arguments: [this.dependency]
     };
     this.iconPath = getDependencyIcon(this.dependency);
@@ -1090,7 +1100,7 @@ class DashboardPanel {
             break;
           case 'runUpdate':
             if (message.packageJsonPath !== this.model.selectedPackageJson) {
-              throw new Error('The selected project changed. Choose the dependency again.');
+              throw new Error(t('The selected project changed. Choose the dependency again.'));
             }
             await this.updater.run(message.name, message.packageJsonPath);
             break;
@@ -1114,7 +1124,10 @@ class DashboardPanel {
     this.show();
     const request = { network: this.model.network };
     this.detailRequest = request;
-    this.post({ type: 'loading', message: `${refresh ? 'Refreshing' : 'Loading'} ${name}...` });
+    this.post({
+      type: 'loading',
+      message: refresh ? t('Refreshing {0}...', name) : t('Loading {0}...', name)
+    });
     try {
       if (refresh) dependency = await this.model.refreshPackage(name);
       if (request !== this.detailRequest) return;
@@ -1139,8 +1152,8 @@ class DashboardPanel {
         { label: 'SPDX 2.3 JSON', format: 'spdx', fileName: 'sbom.spdx.json' }
       ],
       {
-        title: 'Export SBOM',
-        placeHolder: 'Choose an SBOM format'
+        title: t('Export SBOM'),
+        placeHolder: t('Choose an SBOM format')
       }
     );
 
@@ -1153,7 +1166,7 @@ class DashboardPanel {
       path.join(path.dirname(this.model.selectedPackageJson), selectedFormat.fileName)
     );
     const targetUri = await vscode.window.showSaveDialog({
-      title: `Export ${selectedFormat.label} SBOM`,
+      title: t('Export {0} SBOM', selectedFormat.label),
       defaultUri,
       filters: { [selectedFormat.label]: ['json'] }
     });
@@ -1165,19 +1178,23 @@ class DashboardPanel {
     const contents = Buffer.from(`${JSON.stringify(sbom, null, 2)}\n`, 'utf8');
     await vscode.workspace.fs.writeFile(targetUri, contents);
     vscode.window.showInformationMessage(
-      `${selectedFormat.label} SBOM exported to ${vscode.workspace.asRelativePath(targetUri, false)}.`
+      t(
+        '{0} SBOM exported to {1}.',
+        selectedFormat.label,
+        vscode.workspace.asRelativePath(targetUri, false)
+      )
     );
   }
 
   async exportCsv() {
     const selectedScope = await vscode.window.showQuickPick(
       [
-        { label: 'All direct dependencies', scope: 'all' },
-        { label: 'Current search and filters', scope: 'filtered' }
+        { label: t('All direct dependencies'), scope: 'all' },
+        { label: t('Current search and filters'), scope: 'filtered' }
       ],
       {
-        title: 'Export Dependency Report CSV',
-        placeHolder: 'Choose the dependencies to include'
+        title: t('Export Dependency Report CSV'),
+        placeHolder: t('Choose the dependencies to include')
       }
     );
 
@@ -1190,7 +1207,7 @@ class DashboardPanel {
       path.join(path.dirname(this.model.selectedPackageJson), 'dependency-report.csv')
     );
     const targetUri = await vscode.window.showSaveDialog({
-      title: 'Export Dependency Report CSV',
+      title: t('Export Dependency Report CSV'),
       defaultUri,
       filters: { CSV: ['csv'] }
     });
@@ -1201,7 +1218,7 @@ class DashboardPanel {
 
     await vscode.workspace.fs.writeFile(targetUri, Buffer.from(csv, 'utf8'));
     vscode.window.showInformationMessage(
-      `Dependency report exported to ${vscode.workspace.asRelativePath(targetUri, false)}.`
+      t('Dependency report exported to {0}.', vscode.workspace.asRelativePath(targetUri, false))
     );
   }
 
@@ -1269,7 +1286,7 @@ class DashboardPanel {
     );
 
     return `<!DOCTYPE html>
-<html lang="en">
+<html lang="${vscode.env.language.startsWith('ja') ? 'ja' : 'en'}">
 <head>
   <meta charset="UTF-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource} https: data:; style-src ${webview.cspSource}; script-src 'nonce-${nonce}';">
@@ -1278,7 +1295,7 @@ class DashboardPanel {
   <title>npm Packages</title>
 </head>
 <body>
-  <main id="app"></main>
+  <main id="app" data-l10n="${encodeURIComponent(JSON.stringify(vscode.l10n.bundle || {}))}"></main>
   <script nonce="${nonce}" src="${domPurifyScriptUri}"></script>
   <script nonce="${nonce}" src="${searchUri}"></script>
   <script nonce="${nonce}" src="${scriptUri}"></script>
@@ -1588,7 +1605,7 @@ function getLicenseOptions(entries) {
   return [...counts.entries()]
     .map(([value, count]) => ({
       value,
-      label: value === '__unknown__' ? 'Unknown' : value,
+      label: value === '__unknown__' ? t('Unknown') : value,
       count
     }))
     .sort((a, b) => {
@@ -1692,7 +1709,7 @@ function resolveDetailReadme(registryReadme, fallbackReadme, useRegistryReadme) 
   if (useRegistryReadme) {
     return registryReadme;
   }
-  return fallbackReadme || 'This package does not publish README content to the npm registry.';
+  return fallbackReadme || t('This package does not publish README content to the npm registry.');
 }
 
 function getDependencyDetailFields(dependency) {
@@ -2174,26 +2191,26 @@ function getTreeDescription(dependency, ancestry = []) {
     dependency.updateType !== 'current' &&
     dependency.updateType !== 'unknown'
   ) {
-    flags.push(dependency.updateType);
+    flags.push(t(dependency.updateType));
   }
   if (dependency.lockStatus === 'unlocked') {
-    flags.push('unlocked');
+    flags.push(t('unlocked'));
   }
   if (dependency.deprecated) {
-    flags.push('deprecated');
+    flags.push(t('deprecated'));
   }
   if (dependency.auditStatus === 'vulnerable') {
-    flags.push(dependency.maxSeverity || 'vulnerable');
+    flags.push(dependency.maxSeverity ? t(dependency.maxSeverity) : t('Vulnerable'));
   }
   if (dependency.transitiveVulnerabilityCount) {
-    flags.push(`${dependency.transitiveVulnerabilityCount} transitive`);
+    flags.push(t('{0} transitive', dependency.transitiveVulnerabilityCount));
   }
 
   const versionText = getTreeVersionText(dependency);
   const parentText = dependency.parentName
     ? `via ${dependency.parentName}@${dependency.parentVersion || dependency.resolvedFromVersion || 'unknown'}`
     : '';
-  const depthText = ancestry.length ? `depth ${ancestry.length}` : 'direct';
+  const depthText = ancestry.length ? t('depth {0}', ancestry.length) : t('direct');
   return [versionText, parentText || depthText, flags.join(', ')].filter(Boolean).join('  ');
 }
 
@@ -2201,41 +2218,41 @@ function getTreeTooltip(dependency, ancestry = []) {
   const dependencyPath = [...ancestry, dependency.name];
   const lines = [
     dependency.name,
-    `Type: ${ancestry.length ? 'transitive dependency' : 'direct dependency'}`,
-    `Path: ${dependencyPath.join(' > ')}`,
-    `Depth: ${ancestry.length}`,
-    `Required: ${dependency.currentVersion}`,
-    `Resolved: ${dependency.resolvedVersion || '-'}`,
-    `Latest: ${dependency.latestVersion || '-'}`,
-    `Update: ${dependency.updateLabel || '-'}`,
-    `Lock: ${dependency.lockStatus || 'unknown'}`
+    `${t('Type')}: ${ancestry.length ? t('transitive dependency') : t('direct dependency')}`,
+    `${t('Path')}: ${dependencyPath.join(' > ')}`,
+    `${t('Depth')}: ${ancestry.length}`,
+    `${t('Required')}: ${dependency.currentVersion}`,
+    `${t('Resolved')}: ${dependency.resolvedVersion || '-'}`,
+    `${t('Latest')}: ${dependency.latestVersion || '-'}`,
+    `${t('Update')}: ${t(dependency.updateLabel || '-')}`,
+    `${t('Lock')}: ${t(dependency.lockStatus || 'unknown')}`
   ];
 
   if (dependency.parentName) {
-    lines.push(`Required by: ${dependency.parentName}@${dependency.parentVersion || '-'}`);
+    lines.push(`${t('Required by')}: ${dependency.parentName}@${dependency.parentVersion || '-'}`);
   }
   if (dependency.resolvedFromVersion) {
-    lines.push(`Parent manifest version: ${dependency.resolvedFromVersion}`);
+    lines.push(`${t('Parent manifest version')}: ${dependency.resolvedFromVersion}`);
   }
 
   if (dependency.lockPath) {
-    lines.push(`Lock path: ${dependency.lockPath}`);
+    lines.push(`${t('Lock path')}: ${dependency.lockPath}`);
   }
   if (dependency.lockResolved) {
-    lines.push(`Tarball: ${dependency.lockResolved}`);
+    lines.push(`${t('Tarball')}: ${dependency.lockResolved}`);
   }
 
   if (dependency.deprecated) {
-    lines.push(`Deprecated: ${dependency.deprecatedMessage || 'yes'}`);
+    lines.push(t('Deprecated: {0}', dependency.deprecatedMessage || 'yes'));
   }
   if (dependency.auditStatus === 'vulnerable') {
-    lines.push(`Vulnerabilities: ${dependency.vulnerabilities.length}`);
+    lines.push(`${t('Vulnerabilities')}: ${dependency.vulnerabilities.length}`);
   }
   if (dependency.transitiveVulnerabilityCount) {
-    lines.push(`Transitive vulnerabilities: ${dependency.transitiveVulnerabilityCount}`);
+    lines.push(`${t('Transitive vulnerabilities')}: ${dependency.transitiveVulnerabilityCount}`);
   }
   if (dependency.auditStatus === 'unknown') {
-    lines.push('Vulnerabilities: not checked');
+    lines.push(t('Vulnerabilities: not checked'));
   }
 
   return lines.join('\n');

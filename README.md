@@ -6,6 +6,8 @@
 
 npm-dependency-manager helps you inspect npm dependencies without leaving VS Code. It finds `package.json` files in the current workspace, shows the selected package list in the activity bar, and opens a richer dashboard in the editor for updates, lockfile data, README content, downloads, and security signals.
 
+The extension follows the VS Code display language. It supports Japanese and English, with English as the fallback. Run **Configure Display Language** in the Command Palette and restart VS Code to switch languages. Package READMEs and messages from external services keep their original language.
+
 ![npm-dependency-manager demo](https://raw.githubusercontent.com/noritaka1166/vscode-npm-dependency-manager/main/media/demo.gif)
 
 ## Copy package information

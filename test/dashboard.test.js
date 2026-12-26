@@ -4,9 +4,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-function dashboard(overrides = {}, compact = false) {
+function dashboard(overrides = {}, compact = false, messages = {}) {
   const source = fs.readFileSync(path.join(__dirname, '../media/main.js'), 'utf8');
   const app = {
+    dataset: { l10n: encodeURIComponent(JSON.stringify(messages)) },
     addEventListener() {},
     contains() {
       return false;
@@ -296,4 +297,15 @@ test('非表示列のために日付を変換しない', () => {
     }
   };
   assert.match(dashboard().renderDependencyTable([item]), /alpha/);
+});
+
+test('日本語の一覧でもパッケージ名と検索条件を維持する', () => {
+  const messages = require('../l10n/bundle.l10n.ja.json');
+  const ui = dashboard({ dependencies: packages, filter: 'devDependencies' }, false, messages);
+  const table = ui.renderDependencyTable(ui.getVisibleDependencies());
+  assert.match(table, /パッケージ/);
+  assert.match(table, /メジャー/);
+  assert.match(table, /beta/);
+  assert.doesNotMatch(table, /alpha/);
+  assert.match(ui.renderRisk({ auditStatus: 'unknown' }), /未確認/);
 });

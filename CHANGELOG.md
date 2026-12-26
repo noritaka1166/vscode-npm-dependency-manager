@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Localized commands, the dependency tree, dashboard, package details and update prompts for Japanese and English using the VS Code display language.
+
 - Recover missed dashboard updates, report registry failures and stop waiting when the extension host stops responding or registry lookups stall.
 
 - Show local dependencies before registry and security checks finish. Allow stopping a load and returning from a pending detail page.

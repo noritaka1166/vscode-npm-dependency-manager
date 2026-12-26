@@ -1,0 +1,11 @@
+{
+  "description": "Manage npm dependencies in VS Code: run npm audit, review vulnerabilities, updates, licenses, and package-lock.json, then export CycloneDX or SPDX SBOMs and CSV reports.",
+  "displayName": "npm Dependency Manager: Audit & SBOM",
+  "dependencies": "Dependencies",
+  "show": "npm Packages: Show Dashboard",
+  "refresh": "npm Packages: Refresh",
+  "exportSbom": "npm Packages: Export SBOM",
+  "exportCsv": "npm Packages: Export Dependency Report CSV",
+  "openPackage": "npm Packages: Open Package",
+  "copyPackageInfo": "Copy Package Info…"
+}

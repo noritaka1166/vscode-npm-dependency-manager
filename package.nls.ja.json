@@ -1,0 +1,11 @@
+{
+  "description": "VS Code で npm の依存関係、脆弱性、更新候補、ライセンス、ロックファイルを確認し、SBOM や CSV を出力できます。",
+  "displayName": "npm 依存関係マネージャー：監査と SBOM",
+  "dependencies": "依存関係",
+  "show": "npm Packages: ダッシュボードを表示",
+  "refresh": "npm Packages: 再読み込み",
+  "exportSbom": "npm Packages: SBOM をエクスポート",
+  "exportCsv": "npm Packages: 依存関係レポートを CSV で出力",
+  "openPackage": "npm Packages: パッケージを開く",
+  "copyPackageInfo": "パッケージ情報をコピー…"
+}

@@ -1,7 +1,7 @@
 {
   "name": "npm-dependency-manager",
-  "displayName": "npm Dependency Manager: Audit & SBOM",
-  "description": "Manage npm dependencies in VS Code: run npm audit, review vulnerabilities, updates, licenses, and package-lock.json, then export CycloneDX or SPDX SBOMs and CSV reports.",
+  "displayName": "%displayName%",
+  "description": "%description%",
   "version": "0.0.10",
   "publisher": "noritaka1166",
   "license": "MIT",
@@ -61,7 +61,7 @@
   "qna": false,
   "main": "./extension.js",
   "scripts": {
-    "check": "node --check extension.js && node --check lib/security.js && node --check lib/network.js && node --check lib/lock-dependency.js && node --check lib/repository.js && node --check lib/package-manager.js && node --check lib/package-copy.js && node --check lib/dependency-update.js && node --check lib/sbom.js && node --check lib/dependency-report.js && node --check media/dependency-search.js && node --check media/main.js",
+    "check": "node --check extension.js && node --check lib/l10n.js && node --check lib/security.js && node --check lib/network.js && node --check lib/lock-dependency.js && node --check lib/repository.js && node --check lib/package-manager.js && node --check lib/package-copy.js && node --check lib/dependency-update.js && node --check lib/sbom.js && node --check lib/dependency-report.js && node --check media/dependency-search.js && node --check media/main.js",
     "check:biome": "biome ci --error-on-warnings .",
     "fix:biome": "biome check --write .",
     "format": "biome format --write .",
@@ -86,7 +86,7 @@
       "workspaceNpmSidebar": [
         {
           "id": "workspaceNpmSidebar.dependenciesView",
-          "name": "Dependencies",
+          "name": "%dependencies%",
           "icon": "media/icon.svg"
         }
       ]
@@ -94,30 +94,30 @@
     "commands": [
       {
         "command": "workspaceNpmSidebar.show",
-        "title": "npm Packages: Show Dashboard",
+        "title": "%show%",
         "icon": "$(dashboard)"
       },
       {
         "command": "workspaceNpmSidebar.refresh",
-        "title": "npm Packages: Refresh",
+        "title": "%refresh%",
         "icon": "$(refresh)"
       },
       {
         "command": "workspaceNpmSidebar.exportSbom",
-        "title": "npm Packages: Export SBOM"
+        "title": "%exportSbom%"
       },
       {
         "command": "workspaceNpmSidebar.exportCsv",
-        "title": "npm Packages: Export Dependency Report CSV"
+        "title": "%exportCsv%"
       },
       {
         "command": "workspaceNpmSidebar.openPackage",
-        "title": "npm Packages: Open Package"
+        "title": "%openPackage%"
       },
       {
         "command": "workspaceNpmSidebar.copyPackageInfo",
         "category": "npm Packages",
-        "title": "Copy Package Info…",
+        "title": "%copyPackageInfo%",
         "icon": "$(copy)"
       }
     ],
@@ -158,5 +158,6 @@
     "dompurify": "^3.5.2",
     "markdown-it": "^15.2.1",
     "semver": "^7.8.6"
-  }
+  },
+  "l10n": "./l10n"
 }

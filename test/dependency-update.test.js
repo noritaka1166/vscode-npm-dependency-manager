@@ -295,3 +295,15 @@ test('拡張機能の終了時はイベント購読を破棄し結果通知を�
   assert.equal(h.processEnd.size + h.taskEnd.size, 0);
   assert.equal(h.calls.refresh, 0);
 });
+
+test('日本語のコピー選択では更新タスクを起動しない', async (ctx) => {
+  const { configureL10n } = require('../lib/l10n');
+  const ja = require('../l10n/bundle.l10n.ja.json');
+  configureL10n({ t: (key) => ja[key] ?? key });
+  ctx.after(() => configureL10n(undefined));
+  const h = harness({ confirm: () => 'コマンドをコピー' });
+  await h.updater.run('example', '/project/package.json');
+  assert.match(h.calls.copied, /npm install/);
+  assert.equal(h.calls.tasks.length, 0);
+  assert.equal(h.calls.picks[0][0].label, '指定範囲内の最新版');
+});

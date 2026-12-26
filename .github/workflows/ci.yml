@@ -68,7 +68,7 @@ jobs:
           mkdir -p dist
           npm run package -- --out dist/
           unzip -Z1 dist/*.vsix > "$RUNNER_TEMP/files"
-          for file in extension.js media/main.js media/dependency-search.js node_modules/dompurify/dist/purify.min.js; do
+          for file in extension.js package.nls.json package.nls.ja.json l10n/bundle.l10n.ja.json lib/l10n.js media/main.js media/dependency-search.js node_modules/dompurify/dist/purify.min.js; do
             grep -Fx "extension/$file" "$RUNNER_TEMP/files"
           done
 
