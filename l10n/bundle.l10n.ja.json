@@ -1,4 +1,7 @@
 {
+  "{0} unchecked": "{0}件未確認",
+  "{0} (previous)": "{0}（前回）",
+  "See Output → npm Packages for network diagnostics.": "通信の詳細は「出力」→「npm Packages」で確認できます。",
   "All projects ({0})": "すべてのプロジェクト（{0}件）",
   "SBOM per project (ZIP)": "プロジェクト別の SBOM（ZIP）",
   "Select a package to open its project.": "パッケージ名を選択すると、該当プロジェクトを開きます。",

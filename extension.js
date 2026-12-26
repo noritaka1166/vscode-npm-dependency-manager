@@ -41,7 +41,11 @@ const markdown = new MarkdownIt({
 
 function activate(context) {
   configureL10n(vscode.l10n);
-  const model = new NpmWorkspaceModel(context);
+  const output = vscode.window.createOutputChannel('npm Packages');
+  context.subscriptions.push(output);
+  const model = new NpmWorkspaceModel(context, (line) =>
+    output.appendLine(`${new Date().toISOString()} ${line}`)
+  );
   const panel = new DashboardPanel(context, model);
   const tree = new DependenciesTreeProvider(model);
   const treeView = vscode.window.createTreeView(VIEW_ID, { treeDataProvider: tree });
@@ -138,7 +142,9 @@ async function openExternalUrl(value) {
 }
 
 class NpmWorkspaceModel {
-  constructor(context) {
+  constructor(context, log) {
+    this.log = log;
+    this.previousVersions = new Map();
     this.context = context;
     const filters = normalizeFilterState(context?.workspaceState.get(FILTER_STATE_KEY));
     this.projects = [];
@@ -163,7 +169,7 @@ class NpmWorkspaceModel {
     this.packageManager = this.lockInfo.packageManager;
     this.registryCache = new Map();
     this.dependencyCache = new Map();
-    this.network = new NetworkClient();
+    this.network = new NetworkClient({ log: this.log });
     this.security = new SecurityService(this.network);
     this.readmeFallbackCache = new Map();
     this.downloadCache = new Map();
@@ -250,7 +256,7 @@ class NpmWorkspaceModel {
     this.registryProgress = undefined;
     this.loadId = (this.loadId || 0) + 1;
     this.network.cancel();
-    this.network = new NetworkClient();
+    this.network = new NetworkClient({ log: this.log });
     this.security = new SecurityService(this.network);
     this.registryCache.clear();
     this.dependencyCache.clear();
@@ -483,13 +489,34 @@ class NpmWorkspaceModel {
             const lockInfo = locks[index];
             network.throwIfCancelled();
             try {
-              return await this.enrichDependency(
+              const enriched = await this.enrichDependency(
                 entry,
                 resolveLockDependency('', entry.name, lockInfo),
                 lockInfo,
                 network,
                 requests
               );
+              if (enriched.latestVersion) {
+                this.previousVersions.delete(entry.name);
+                this.previousVersions.set(entry.name, enriched.latestVersion);
+                if (this.previousVersions.size > 2000)
+                  this.previousVersions.delete(this.previousVersions.keys().next().value);
+              }
+              return enriched;
+            } catch (error) {
+              const previousVersion = this.previousVersions.get(entry.name);
+              if (
+                !previousVersion ||
+                isCancellation(error) ||
+                (error.status >= 400 && error.status < 500)
+              )
+                throw error;
+              return {
+                ...entry,
+                previousVersion,
+                registryError: getErrorMessage(error),
+                status: 'unknown'
+              };
             } finally {
               progress.completed++;
               progress.at = Date.now();

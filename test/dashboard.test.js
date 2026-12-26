@@ -29,7 +29,7 @@ function dashboard(overrides = {}, compact = false, messages = {}) {
   vm.runInNewContext(
     source.replace(
       "  vscode.postMessage({ type: 'ready' });",
-      '  globalThis.dashboard = { state, renderDependencyTable, getVisibleDependencies, renderActiveFilters, renderUpdateStatus, renderPackageCard, renderRisk, renderSecurity };'
+      '  globalThis.dashboard = { state, renderOverview, renderDependencyTable, getVisibleDependencies, renderActiveFilters, renderUpdateStatus, renderPackageCard, renderRisk, renderSecurity };'
     ),
     context
   );
@@ -319,5 +319,21 @@ test('全体表示のカードで依存元を安全に表示し直接更新を�
     projectPath: '/app/package.json'
   });
   assert.match(card, /&lt;app&gt;\/package.json/);
+  assert.doesNotMatch(card, /data-update-package/);
+});
+
+test('取得失敗時に未確認の件数をゼロと表示せず前回値では更新できない', () => {
+  const entry = {
+    ...packages[0],
+    latestVersion: '',
+    previousVersion: '1.0.0',
+    registryError: 'timeout',
+    auditStatus: 'unknown'
+  };
+  const ui = dashboard({ dependencies: [entry], isLoading: false });
+  assert.doesNotMatch(ui.renderOverview(), /<strong>0<\/strong>/);
+  assert.match(ui.renderOverview(), /1 unchecked/);
+  const card = ui.renderPackageCard(entry);
+  assert.match(card, /1.0.0 \(previous\)/);
   assert.doesNotMatch(card, /data-update-package/);
 });

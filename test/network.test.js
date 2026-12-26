@@ -61,3 +61,41 @@ test('正常終了とHTTPエラー後も中断リスナーを残さない', asyn
   await assert.rejects(network.json('https://example.test'), /HTTP 503/);
   assert.equal(getEventListeners(network.controller.signal, 'abort').length, 0);
 });
+
+test('npm の一時障害を再試行し、ログにパッケージ名を含めない', async (t) => {
+  const logs = [];
+  const client = new NetworkClient({ log: (line) => logs.push(line) });
+  let calls = 0;
+  mockFetch(t, async () =>
+    ++calls === 1 ? { ok: false, status: 503 } : { ok: true, json: async () => 42 }
+  );
+  assert.equal(await client.json('https://registry.npmjs.org/private-name'), 42);
+  assert.equal(calls, 2);
+  assert.match(logs[0], /503 .*retry/);
+  assert.doesNotMatch(logs.join(' '), /private-name/);
+});
+test('npm の404は再試行しない', async (t) => {
+  let calls = 0;
+  mockFetch(t, async () => {
+    calls++;
+    return { ok: false, status: 404 };
+  });
+  await assert.rejects(new NetworkClient().json('https://registry.npmjs.org/missing'), /404/);
+  assert.equal(calls, 1);
+});
+
+test('OSVの初回タイムアウト後に再試行して復旧する', async (t) => {
+  let calls = 0;
+  mockFetch(t, async () => {
+    if (++calls === 1) return new Promise(() => {});
+    return { ok: true, json: async () => ({ results: [] }) };
+  });
+  const client = new NetworkClient({ timeoutMs: 1500 });
+  const response = await client.json('https://api.osv.dev/v1/querybatch', {
+    method: 'POST',
+    body: '{"queries":[]}'
+  });
+  assert.equal(calls, 2);
+  assert.deepEqual(response.results, []);
+  assert.equal(getEventListeners(client.controller.signal, 'abort').length, 0);
+});

@@ -171,7 +171,7 @@ test('OSV詳細の部分失敗でも取得済み脆弱性を保持し、失敗�
         ok: true,
         json: async () => ({ results: [{ vulns: [{ id: 'OSV-A' }, { id: 'OSV-B' }] }] })
       };
-    if (url.endsWith('/OSV-B') && count === 1) return { ok: false, status: 503 };
+    if (url.endsWith('/OSV-B') && count <= 2) return { ok: false, status: 503 };
     return {
       ok: true,
       json: async () => ({ id: url.split('/').at(-1), summary: 'Example vulnerability' })
@@ -190,7 +190,7 @@ test('OSV詳細の部分失敗でも取得済み脆弱性を保持し、失敗�
   assert.equal(second.statuses.get('example@1.0.0').status, 'ok');
   assert.equal(second.get('example@1.0.0').length, 2);
   assert.equal(counts.get('https://api.osv.dev/v1/vulns/OSV-A'), 1);
-  assert.equal(counts.get('https://api.osv.dev/v1/vulns/OSV-B'), 2);
+  assert.equal(counts.get('https://api.osv.dev/v1/vulns/OSV-B'), 3);
 });
 
 test('npmで検出済みの脆弱性はOSV失敗時にも維持する', async (t) => {
@@ -210,7 +210,7 @@ test('npmで検出済みの脆弱性はOSV失敗時にも維持する', async (t
 test('間接依存のOSV取得失敗も詳細に伝え、次に開くと再試行する', async (t) => {
   let requests = 0;
   mockFetch(t, async () => {
-    if (++requests === 1) return { ok: false, status: 503 };
+    if (++requests <= 2) return { ok: false, status: 503 };
     return { ok: true, json: async () => ({ results: [{}] }) };
   });
   const service = new SecurityService();
@@ -242,7 +242,7 @@ test('間接依存のOSV取得失敗も詳細に伝え、次に開くと再試�
   const retried = await service.getPackageSecurity({ ...context, dependency: failed });
   assert.equal(retried.transitiveOsvStatus, 'ok');
   assert.equal(retried.auditStatus, 'ok');
-  assert.equal(requests, 2);
+  assert.equal(requests, 3);
 });
 
 function createService(auditInputs) {

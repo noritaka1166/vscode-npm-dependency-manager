@@ -354,6 +354,18 @@
   }
 
   function renderOverview() {
+    const unknown = {
+      all: 0,
+      updates: state.dependencies.filter(
+        (d) => d.registryError || !d.latestVersion || d.updateType === 'unknown'
+      ).length,
+      risk: state.dependencies.filter(
+        (d) =>
+          d.auditStatus === 'unknown' ||
+          d.osvStatus === 'error' ||
+          d.transitiveOsvStatus === 'error'
+      ).length
+    };
     const cards = [
       ['all', t('All packages'), state.dependencies.length, t('Browse this project')],
       [
@@ -372,7 +384,7 @@
     return cards
       .map(
         ([key, label, count, hint]) =>
-          `<button class="overviewCard ${key}" data-quick-view="${key}" aria-pressed="false" ${state.isLoading ? 'disabled' : ''}><span>${label}</span><strong>${state.isLoading ? '—' : formatNumber(count)}</strong><small>${hint}</small></button>`
+          `<button class="overviewCard ${key}" data-quick-view="${key}" aria-pressed="false" ${state.isLoading ? 'disabled' : ''}><span>${label}</span><strong>${state.isLoading ? '—' : unknown[key] && !count ? t('Unknown') : formatNumber(count)}</strong><small>${!state.isLoading && unknown[key] ? t('{0} unchecked', unknown[key]) : hint}</small></button>`
       )
       .join('');
   }
@@ -502,6 +514,11 @@
       );
     else if (state.loadingStopped) notices.push(state.stopReason);
     const failed = state.dependencies.filter((entry) => entry.registryError);
+    if (
+      failed.length ||
+      state.dependencies.some((d) => d.osvStatus === 'error' || d.transitiveOsvStatus === 'error')
+    )
+      notices.push(t('See Output → npm Packages for network diagnostics.'));
     if (failed.length)
       notices.push(
         t(
@@ -755,7 +772,7 @@
     return `<article class="packageCard ${getUpdateRowClass(dependency)}">
       <div class="cardTitle"><button class="name" data-package="${escapeAttr(dependency.name)}" ${dependency.projectPath ? `data-project-path="${escapeAttr(dependency.projectPath)}" data-dependency-type="${escapeAttr(dependency.type)}"` : ''}>${escapeHtml(dependency.name)}${projectOrigin(dependency)}</button><span class="pill">${dependency.type === 'dependencies' ? t('Production') : t('Development')}</span></div>
       <p class="cardDescription">${escapeHtml(dependency.description || t('No description available.'))}</p>
-      <div class="cardVersions"><span><small>${t('Declared')}</small>${escapeHtml(dependency.currentVersion)}</span><span aria-hidden="true">→</span><span><small>${t('Latest')}</small>${escapeHtml(dependency.latestVersion || t('Unknown'))}</span></div>
+      <div class="cardVersions"><span><small>${t('Declared')}</small>${escapeHtml(dependency.currentVersion)}</span><span aria-hidden="true">→</span><span><small>${t('Latest')}</small>${renderLatest(dependency, t('Unknown'))}</span></div>
       <div class="cardFooter"><div class="cardBadges">${renderUpdate(dependency)} ${renderRisk(dependency)}</div>${renderUpdateAction(dependency)}</div>
     </article>`;
   }
@@ -782,7 +799,7 @@
       case 'currentPublished':
         return `<span class="version">${renderDate(dependency.resolvedPublishedAt)}</span>`;
       case 'latest':
-        return `<span class="version">${escapeHtml(dependency.latestVersion || '-')}</span>`;
+        return `<span class="version">${renderLatest(dependency, '-')}</span>`;
       case 'latestPublished':
         return `<span class="version">${renderDate(dependency.latestPublishedAt)}</span>`;
       case 'update':
@@ -1417,6 +1434,13 @@
   function getLicenseDisplayValue(license) {
     const value = String(license || '').trim();
     return value || t('Unknown');
+  }
+
+  function renderLatest(dependency, fallback) {
+    return escapeHtml(
+      dependency.latestVersion ||
+        (dependency.previousVersion ? t('{0} (previous)', dependency.previousVersion) : fallback)
+    );
   }
 
   function renderUpdateAction(dependency) {

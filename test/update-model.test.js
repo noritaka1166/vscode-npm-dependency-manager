@@ -622,3 +622,24 @@ test('全体表示で共有ロックと個別バージョンを区別し、CSV �
     );
   }
 });
+
+test('再読み込みに失敗したら前回のバージョンを参考値としてのみ残す', async () => {
+  const { model } = createModel(
+    new Map([['/a/package.json', { dependencies: { example: '^1.0.0' } }]])
+  );
+  model.selectedPackageJson = '/a/package.json';
+  stubRegistryAndSecurity(model);
+  await model.loadDependencies();
+  model.clearCaches();
+  stubRegistryAndSecurity(model);
+  model.getRegistryPackage = async () => {
+    throw new Error('offline');
+  };
+  await model.loadDependencies();
+  const [entry] = model.allDependencies;
+  assert.equal(entry.previousVersion, '2.0.0');
+  assert.equal(entry.registryError, 'offline');
+  assert.equal(entry.updateType, 'unknown');
+  assert(!entry.latestVersion);
+  assert.equal(model.registryCache.size, 0);
+});

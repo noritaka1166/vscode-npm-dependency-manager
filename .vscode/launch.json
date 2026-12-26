@@ -9,6 +9,17 @@
         "--extensionDevelopmentPath=${workspaceFolder}"
       ],
       "outFiles": []
+    },
+    {
+      "name": "Run Extension (Isolated)",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": [
+        "--extensionDevelopmentPath=${workspaceFolder}",
+        "--disable-extensions",
+        "--user-data-dir=${userHome}/.vscode-npm-manager-debug"
+      ],
+      "outFiles": []
     }
   ]
 }
