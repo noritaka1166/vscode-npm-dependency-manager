@@ -157,6 +157,7 @@
   "dependencies": {
     "dompurify": "^3.5.2",
     "markdown-it": "^15.2.1",
+    "sanitize-html": "^2.19.0",
     "semver": "^7.8.6"
   },
   "l10n": "./l10n"

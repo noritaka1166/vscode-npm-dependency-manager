@@ -42,7 +42,7 @@ function createModel(files) {
     console
   };
   vm.runInNewContext(
-    `${fs.readFileSync(filename, 'utf8')}\nmodule.exports.Model = NpmWorkspaceModel; module.exports.Panel = DashboardPanel;`,
+    `${fs.readFileSync(filename, 'utf8')}\nmodule.exports.renderReadmeHtml = renderReadmeHtml; module.exports.Model = NpmWorkspaceModel; module.exports.Panel = DashboardPanel;`,
     sandbox,
     { filename }
   );
@@ -52,7 +52,13 @@ function createModel(files) {
   model.packageFiles = [...files.keys()]
     .filter((value) => value.endsWith('/package.json'))
     .map((value) => ({ path: value }));
-  return { model, documents, vscode, Panel: sandbox.module.exports.Panel };
+  return {
+    model,
+    documents,
+    vscode,
+    renderReadmeHtml: sandbox.module.exports.renderReadmeHtml,
+    Panel: sandbox.module.exports.Panel
+  };
 }
 
 test('依存ツリーでも中間階層を優先し、探索できない同名依存を代用しない', () => {
@@ -534,4 +540,37 @@ test('レジストリの進捗が止まった場合だけ、現在の読み込�
   resolve({ latestVersion: '10.0.0', versions: {} });
   await load;
   assert.equal(model.dependencies[0].latestVersion, undefined);
+});
+
+test('README のコメントや不完全なコメントを除去し、コード例はテキストとして保持する', () => {
+  const { renderReadmeHtml } = createModel(new Map());
+  const html = renderReadmeHtml('<div>before<!-- hidden <!-- nested -->after<!-- unfinished');
+  assert.doesNotMatch(html, /<!--|hidden|unfinished/);
+  assert.match(html, /beforeafter/);
+  assert.match(renderReadmeHtml('`<!-- example -->`'), /&lt;!-- example --&gt;/);
+});
+
+test('README で許可しないスキームをリンク・画像・画像候補から除去する', () => {
+  const { renderReadmeHtml } = createModel(new Map());
+  for (const scheme of ['javascript', 'VBScript', 'data', 'command', 'file', 'java&#115;cript']) {
+    const html = renderReadmeHtml(
+      `<div><a href="${scheme}:example">label</a><img src="${scheme}:example" srcset="${scheme}:example 1x"><picture><source srcset="${scheme}:example 2x"></picture></div>`
+    );
+    assert.match(html, /label/);
+    assert.doesNotMatch(html, /(?:href|src|srcset)=/i);
+  }
+});
+
+test('README の書式・外部リンク・HTTPS 画像を残し、操作用属性を除去する', () => {
+  const { renderReadmeHtml } = createModel(new Map());
+  const html = renderReadmeHtml(
+    '# Example\n\n[Docs](https://example.org)\n\n<details><summary>Info</summary><a href="mailto:me@example.org">Mail</a><img src="https://example.org/icon.png" srcset="https://example.org/icon.png 1x" onload="ignored" data-update-package="other"><button>ignored</button></details>'
+  );
+  assert.match(html, /<h1>Example<\/h1>/);
+  assert.match(html, /href="https:\/\/example.org/);
+  assert.match(html, /href="mailto:me@example.org"/);
+  assert.match(html, /<summary>Info<\/summary>/);
+  assert.match(html, /src="https:\/\/example.org\/icon.png"/);
+  assert.match(html, /srcset="https:\/\/example.org\/icon.png 1x"/);
+  assert.doesNotMatch(html, /onload|data-update-package|ignored|<button/);
 });

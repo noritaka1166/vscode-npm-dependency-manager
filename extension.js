@@ -4,6 +4,7 @@ const { randomBytes } = require('node:crypto');
 const timers = require('node:timers');
 const path = require('node:path');
 const MarkdownIt = require('markdown-it');
+const sanitizeHtml = require('sanitize-html');
 const { SecurityService } = require('./lib/security');
 const { normalizeRepositoryUrl } = require('./lib/repository');
 const {
@@ -1938,250 +1939,42 @@ function isReadmePath(value) {
   return /^[./\w@-][\w@./-]*readme\.(md|markdown|mdx|txt)$/i.test(text);
 }
 
+// Parse untrusted README markup before sending it to the webview. Keep the
+// browser-side DOMPurify pass as an independent boundary.
 function sanitizeReadmeHtml(html) {
-  const blockedTags = [
-    'script',
-    'style',
-    'iframe',
-    'object',
-    'embed',
-    'form',
-    'input',
-    'button',
-    'textarea',
-    'select',
-    'meta',
-    'link'
-  ];
-  const pairedTags = [
-    'script',
-    'style',
-    'iframe',
-    'object',
-    'form',
-    'button',
-    'textarea',
-    'select'
-  ];
-  let sanitized = String(html || '');
-  pairedTags.forEach((tagName) => {
-    sanitized = removeHtmlElementBlocks(sanitized, tagName);
+  return sanitizeHtml(html, {
+    allowedTags: [
+      ...sanitizeHtml.defaults.allowedTags,
+      'img',
+      'picture',
+      'source',
+      'details',
+      'summary',
+      'del'
+    ],
+    allowedAttributes: {
+      a: ['href', 'title'],
+      img: ['src', 'srcset', 'alt', 'title', 'width', 'height'],
+      source: ['srcset', 'media', 'type'],
+      ol: ['start'],
+      td: ['align', 'colspan', 'rowspan'],
+      th: ['align', 'colspan', 'rowspan']
+    },
+    allowedSchemes: ['https'],
+    allowedSchemesByTag: { a: ['http', 'https', 'mailto'] },
+    allowProtocolRelative: false,
+    nonTextTags: [
+      'script',
+      'style',
+      'textarea',
+      'option',
+      'iframe',
+      'object',
+      'form',
+      'button',
+      'select'
+    ]
   });
-
-  const withoutBlockedTags = removeHtmlTags(sanitized, blockedTags);
-  return sanitizeHtmlTagAttributes(withoutBlockedTags).replace(/<!--[\s\S]*?-->/g, '');
-}
-
-function sanitizeHtmlTagAttributes(html) {
-  const chunks = [];
-  let cursor = 0;
-
-  while (cursor < html.length) {
-    const start = html.indexOf('<', cursor);
-    if (start === -1) {
-      chunks.push(html.slice(cursor));
-      break;
-    }
-
-    const end = html.indexOf('>', start + 1);
-    if (end === -1) {
-      chunks.push(html.slice(cursor));
-      break;
-    }
-
-    chunks.push(html.slice(cursor, start), sanitizeHtmlTag(html.slice(start, end + 1)));
-    cursor = end + 1;
-  }
-
-  return chunks.join('');
-}
-
-function sanitizeHtmlTag(tag) {
-  const prefixEnd = findHtmlTagNameEnd(tag);
-  if (prefixEnd === -1) {
-    return tag;
-  }
-
-  const chunks = [tag.slice(0, prefixEnd)];
-  let cursor = prefixEnd;
-  while (cursor < tag.length - 1) {
-    const attribute = readHtmlAttribute(tag, cursor);
-    if (!attribute) {
-      break;
-    }
-    if (!isUnsafeHtmlAttribute(attribute)) {
-      chunks.push(tag.slice(cursor, attribute.end));
-    }
-    cursor = attribute.end;
-  }
-  chunks.push(tag.slice(cursor));
-  return chunks.join('');
-}
-
-function findHtmlTagNameEnd(tag) {
-  let cursor = 1;
-  while (isHtmlWhitespace(tag[cursor])) {
-    cursor += 1;
-  }
-  if (!tag[cursor] || '/!?'.includes(tag[cursor])) {
-    return -1;
-  }
-  while (cursor < tag.length && !isHtmlAttributeBoundary(tag[cursor])) {
-    cursor += 1;
-  }
-  return cursor;
-}
-
-function readHtmlAttribute(tag, fromIndex) {
-  let cursor = fromIndex;
-  while (isHtmlWhitespace(tag[cursor])) {
-    cursor += 1;
-  }
-  if (!tag[cursor] || tag[cursor] === '/' || tag[cursor] === '>') {
-    return null;
-  }
-
-  const nameStart = cursor;
-  while (cursor < tag.length && !isHtmlAttributeBoundary(tag[cursor]) && tag[cursor] !== '=') {
-    cursor += 1;
-  }
-  const name = tag.slice(nameStart, cursor).toLowerCase();
-  while (isHtmlWhitespace(tag[cursor])) {
-    cursor += 1;
-  }
-
-  let value = '';
-  if (tag[cursor] === '=') {
-    const parsedValue = readHtmlAttributeValue(tag, cursor + 1);
-    value = parsedValue.value;
-    cursor = parsedValue.end;
-  }
-  return { name, value, end: cursor };
-}
-
-function readHtmlAttributeValue(tag, fromIndex) {
-  let cursor = fromIndex;
-  while (isHtmlWhitespace(tag[cursor])) {
-    cursor += 1;
-  }
-
-  const quote = tag[cursor];
-  if (quote === '"' || quote === "'") {
-    const endQuote = tag.indexOf(quote, cursor + 1);
-    const end = endQuote === -1 ? tag.length - 1 : endQuote + 1;
-    return { value: tag.slice(cursor + 1, endQuote === -1 ? end : endQuote), end };
-  }
-
-  const valueStart = cursor;
-  while (cursor < tag.length && !isHtmlAttributeBoundary(tag[cursor])) {
-    cursor += 1;
-  }
-  return { value: tag.slice(valueStart, cursor), end: cursor };
-}
-
-function isUnsafeHtmlAttribute(attribute) {
-  if (attribute.name.startsWith('on')) {
-    return true;
-  }
-  const urlAttributes = new Set(['href', 'src', 'srcset']);
-  return (
-    urlAttributes.has(attribute.name) &&
-    attribute.value.trimStart().toLowerCase().startsWith('javascript:')
-  );
-}
-
-function isHtmlWhitespace(character) {
-  return (
-    character === ' ' ||
-    character === '\n' ||
-    character === '\r' ||
-    character === '\t' ||
-    character === '\f'
-  );
-}
-
-function isHtmlAttributeBoundary(character) {
-  return !character || isHtmlWhitespace(character) || character === '/' || character === '>';
-}
-
-function removeHtmlTags(html, blockedTagNames) {
-  const blockedTags = new Set(blockedTagNames);
-  const chunks = [];
-  let cursor = 0;
-
-  while (cursor < html.length) {
-    const start = html.indexOf('<', cursor);
-    if (start === -1) {
-      chunks.push(html.slice(cursor));
-      break;
-    }
-
-    const end = html.indexOf('>', start + 1);
-    if (end === -1) {
-      chunks.push(html.slice(cursor));
-      break;
-    }
-
-    const tagName = getHtmlTagName(html.slice(start + 1, end));
-    if (blockedTags.has(tagName)) {
-      chunks.push(html.slice(cursor, start));
-    } else {
-      chunks.push(html.slice(cursor, end + 1));
-    }
-    cursor = end + 1;
-  }
-
-  return chunks.join('');
-}
-
-function getHtmlTagName(tagContent) {
-  let normalized = tagContent.trimStart().toLowerCase();
-  if (normalized.startsWith('/')) {
-    normalized = normalized.slice(1).trimStart();
-  }
-
-  let end = 0;
-  while (end < normalized.length && /[a-z0-9]/.test(normalized[end])) {
-    end += 1;
-  }
-  return normalized.slice(0, end);
-}
-
-function removeHtmlElementBlocks(html, tagName) {
-  const lowerHtml = html.toLowerCase();
-  const openTag = `<${tagName}`;
-  const closeTag = `</${tagName}>`;
-  const chunks = [];
-  let cursor = 0;
-
-  while (cursor < html.length) {
-    const start = findHtmlTagStart(lowerHtml, openTag, cursor);
-    if (start === -1) {
-      chunks.push(html.slice(cursor));
-      break;
-    }
-
-    chunks.push(html.slice(cursor, start));
-    const end = lowerHtml.indexOf(closeTag, start + openTag.length);
-    if (end === -1) {
-      break;
-    }
-    cursor = end + closeTag.length;
-  }
-
-  return chunks.join('');
-}
-
-function findHtmlTagStart(lowerHtml, openTag, fromIndex) {
-  let index = lowerHtml.indexOf(openTag, fromIndex);
-  while (index !== -1) {
-    const boundary = lowerHtml[index + openTag.length];
-    if (!boundary || boundary === '>' || /\s/.test(boundary)) {
-      return index;
-    }
-    index = lowerHtml.indexOf(openTag, index + openTag.length);
-  }
-  return -1;
 }
 
 function getTreeDescription(dependency, ancestry = []) {
