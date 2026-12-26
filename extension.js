@@ -1,5 +1,6 @@
 const vscode = require('vscode');
 const { randomBytes } = require('node:crypto');
+const timers = require('node:timers');
 const path = require('node:path');
 const MarkdownIt = require('markdown-it');
 const { SecurityService } = require('./lib/security');
@@ -8,6 +9,7 @@ const { PACKAGE_MANAGERS, createPackageInstallCommand, detectPackageManager } = 
 const { createCycloneDxSbom, createSpdxSbom } = require('./lib/sbom');
 const { createDependencyReportCsv } = require('./lib/dependency-report');
 const { filterDependencyEntries } = require('./media/dependency-search');
+const { packageCopyItems, copyPackageInfo } = require('./lib/package-copy');
 const { DependencyUpdater } = require('./lib/dependency-update');
 const { resolveLockDependency } = require('./lib/lock-dependency');
 const { NetworkClient, isCancellation } = require('./lib/network');
@@ -41,7 +43,7 @@ function activate(context) {
     }),
     model.onDidChange((reason) => {
       tree.refresh();
-      if (reason !== 'search' && reason !== 'detailRefresh') {
+      if (reason !== 'search' && reason !== 'detailRefresh' && panel.detailRequest?.network !== model.network) {
         panel.update();
       }
     }),
@@ -56,7 +58,13 @@ function activate(context) {
     vscode.commands.registerCommand('workspaceNpmSidebar.exportCsv', async () => {
       await panel.exportCsv();
     }),
+    vscode.commands.registerCommand('workspaceNpmSidebar.copyPackageInfo', async (item) => {
+      const manager = model.packageManager;
+      const dependency = item?.dependency || await pickPackage(model, 'Copy Package Info');
+      if (dependency) await copyPackageInfo(vscode, packageCopyItems(dependency, manager));
+    }),
     vscode.commands.registerCommand('workspaceNpmSidebar.openPackage', async (dependency) => {
+      dependency ??= await pickPackage(model, 'Open Package');
       if (dependency?.name) {
         await panel.showPackage(dependency.name, dependency);
       }
@@ -66,6 +74,24 @@ function activate(context) {
   model.refresh().catch((error) => {
     if (!isCancellation(error)) vscode.window.showErrorMessage(getErrorMessage(error));
   });
+}
+
+async function pickPackage(model, title) {
+  if (!model.allDependencies.length) {
+    vscode.window.showInformationMessage(model.isLoading ? 'Loading packages. Try again shortly.' : 'Select a package.json with dependencies first.');
+    return;
+  }
+  const project = model.selectedPackageJson;
+  const choice = await vscode.window.showQuickPick(model.allDependencies.map((dependency) => ({
+    label: dependency.name,
+    description: `${dependency.type} · ${dependency.currentVersion}`,
+    dependency
+  })), { title, placeHolder: 'Choose a direct dependency' });
+  if (choice && project !== model.selectedPackageJson) {
+    vscode.window.showInformationMessage('The selected project changed. Choose the dependency again.');
+    return;
+  }
+  return choice?.dependency;
 }
 
 function deactivate() {
@@ -100,6 +126,7 @@ class NpmWorkspaceModel {
       devDependencies: 0
     };
     this.isLoading = false;
+    this.viewRevision = 0;
     this.message = '';
     this.lockInfo = createMissingLockInfo('');
     this.packageManager = this.lockInfo.packageManager;
@@ -115,12 +142,22 @@ class NpmWorkspaceModel {
 
   async refresh() {
     const network = this.network;
+    this.loadingStopped = false;
     this.isLoading = true;
     this.message = 'Finding package.json files...';
     this.emit();
 
-    const packageFiles = await findPackageJsonFiles();
-    network.throwIfCancelled();
+    let packageFiles;
+    try {
+      packageFiles = await findPackageJsonFiles();
+      network.throwIfCancelled();
+    } catch (error) {
+      if (network !== this.network) return;
+      this.isLoading = false;
+      this.message = getErrorMessage(error);
+      this.emit();
+      throw error;
+    }
     this.packageFiles = packageFiles;
 
     if (!this.packageFiles.length) {
@@ -143,18 +180,32 @@ class NpmWorkspaceModel {
 
   async refreshFromNetwork() {
     this.clearCaches();
-    try {
-      await this.refresh();
-    } catch (error) {
-      if (isCancellation(error)) return;
-      this.isLoading = false;
-      this.message = getErrorMessage(error);
-      this.emit();
-      throw error;
+    await this.refresh();
+  }
+
+  checkLoad(revision) {
+    if (!this.isLoading || revision !== this.viewRevision) return false;
+    // A registry request times out after 15s. Only stop if no worker has
+    // completed for longer than that, regardless of the size of the project.
+    if (this.registryProgress && Date.now() - this.registryProgress.at > 20000) {
+      this.stopLoading('Registry lookup stalled for over 20 seconds. Results may be incomplete. Select Refresh to retry.');
+      return false;
     }
+    return true;
+  }
+
+  stopLoading(reason = 'Loading stopped. Results may be incomplete. Select Refresh to try again.') {
+    if (!this.isLoading) return;
+    this.clearCaches();
+    this.isLoading = false;
+    this.loadingStopped = Boolean(this.packageJson);
+    this.stopReason = reason;
+    this.message = this.packageJson ? '' : 'Loading stopped. Select Refresh to try again.';
+    this.emit();
   }
 
   clearCaches() {
+    this.registryProgress = undefined;
     this.loadId = (this.loadId || 0) + 1;
     this.network.cancel();
     this.network = new NetworkClient();
@@ -273,8 +324,12 @@ class NpmWorkspaceModel {
     const packageJsonPath = this.selectedPackageJson;
     const network = this.network;
     const security = this.security;
+    this.loadingStopped = false;
     this.isLoading = true;
-    this.message = 'Loading dependencies...';
+    this.packageJson = undefined;
+    this.allDependencies = [];
+    this.dependencies = [];
+    this.message = 'Reading package.json and lockfile...';
     this.emit();
 
     try {
@@ -283,20 +338,66 @@ class NpmWorkspaceModel {
       if (loadId !== this.loadId) return;
       const entries = collectDependencyEntries(packageJson, 'all');
 
-      const dependencies = await mapWithConcurrency(entries, 8, async (entry) => {
-        network.throwIfCancelled();
-        return this.enrichDependency(entry, lockInfo.paths.get(`node_modules/${entry.name}`), lockInfo, network);
-      });
-
-      network.throwIfCancelled();
-      await security.enrichDependencies(dependencies, lockInfo);
-      if (loadId !== this.loadId) return;
       this.packageJson = packageJson;
       this.lockInfo = lockInfo;
       this.packageManager = lockInfo.packageManager;
       this.dependencyCounts = getDependencyCounts(packageJson);
-      this.allDependencies = dependencies;
-
+      // Keep the visible snapshot separate from in-flight security mutations.
+      this.allDependencies = entries.map((entry) => {
+        const lock = lockInfo.paths.get(`node_modules/${entry.name}`);
+        return {
+          ...entry, ...getLockPackageDetailFields(lock, lockInfo),
+          resolvedVersion: lock?.version || '', auditStatus: 'unknown', updateType: 'unknown'
+        };
+      });
+      const progress = this.registryProgress = { completed: 0, at: Date.now() };
+      // Security checks use the lockfile, so they can start before the registry replies.
+      let packages = this.allDependencies;
+      const checks = packages.map(({ name, resolvedVersion, lockPath }) => ({
+        name, resolvedVersion, lockPath, auditStatus: 'unknown'
+      }));
+      let waiting = ['npm audit', 'OSV'];
+      let refreshTimer;
+      const snapshot = () => packages.map((entry, index) => ({ ...entry, ...checks[index] }));
+      const publish = () => {
+        refreshTimer = undefined;
+        if (loadId !== this.loadId) return;
+        const sources = this.registryProgress ? ['npm registry', ...waiting] : waiting;
+        this.message = `Waiting for ${sources.join(', ')}…`;
+        this.allDependencies = snapshot();
+        this.applyDependencyView();
+      };
+      const schedule = (sources) => {
+        waiting = sources;
+        // Coalesce fast replies to avoid rebuilding the entire dashboard for each service.
+        if (!refreshTimer && loadId === this.loadId && this.isLoading) {
+          refreshTimer = timers.setTimeout(publish, 150);
+        }
+      };
+      publish();
+      try {
+        await Promise.all([
+          mapWithConcurrency(packages, 8, async (entry) => {
+            network.throwIfCancelled();
+            try {
+              return await this.enrichDependency(entry, lockInfo.paths.get(`node_modules/${entry.name}`), lockInfo, network);
+            } finally {
+              progress.completed++;
+              progress.at = Date.now();
+            }
+          }).then((result) => {
+            if (loadId !== this.loadId) return;
+            this.registryProgress = undefined;
+            packages = result;
+            schedule(waiting);
+          }),
+          security.enrichDependencies(checks, lockInfo, schedule).then(() => schedule([]))
+        ]);
+      } finally {
+        timers.clearTimeout(refreshTimer);
+      }
+      if (loadId !== this.loadId) return;
+      this.allDependencies = snapshot();
       this.isLoading = false;
       this.message = '';
       this.applyDependencyView(false);
@@ -497,7 +598,9 @@ class NpmWorkspaceModel {
       return this.readmeFallbackCache.get(name);
     }
 
+    const deadline = Date.now() + 15000;
     for (const url of getGitHubReadmeCandidates(name, registry)) {
+      if (Date.now() >= deadline) return '';
       try {
         const text = await network.text(url, { headers: { accept: 'text/plain' } });
         if (isUsefulReadme(text)) {
@@ -508,6 +611,8 @@ class NpmWorkspaceModel {
         }
       } catch (error) {
         if (isCancellation(error)) throw error;
+        // Only a missing file warrants trying another path on the same host.
+        if (error.message !== 'HTTP 404') return '';
         reportOptionalFailure(`README fallback lookup failed for ${url}`, error);
         continue;
       }
@@ -619,6 +724,9 @@ class NpmWorkspaceModel {
       searchQuery: this.searchQuery,
       dependencyCounts: this.dependencyCounts,
       isLoading: this.isLoading,
+      viewRevision: this.viewRevision,
+      loadingStopped: this.loadingStopped,
+      stopReason: this.loadingStopped ? this.stopReason : undefined,
       cacheStats: this.getCacheStats(),
       packageManager: this.packageManager,
       lockInfo: {
@@ -659,6 +767,7 @@ class NpmWorkspaceModel {
   }
 
   emit(reason = 'state') {
+    if (reason === 'state') this.viewRevision++;
     this.emitter.fire(reason);
   }
 
@@ -717,7 +826,7 @@ class DependenciesTreeProvider {
       }
     }
 
-    if (this.model.message) {
+    if (this.model.message && !(this.model.isLoading && this.model.packageJson && this.model.dependencies.length)) {
       return [new MessageTreeItem(this.model.message)];
     }
 
@@ -798,14 +907,27 @@ class DashboardPanel {
 
     this.panel.webview.html = this.getHtml(this.panel.webview);
     this.panel.onDidDispose(() => {
+      this.detailRequest = undefined;
       this.panel = undefined;
     });
 
     this.panel.webview.onDidReceiveMessage(async (message) => {
       try {
         switch (message.type) {
+          case 'checkLoad':
+            if (this.detailRequest) {
+              this.post(this.detailRequest.message);
+              break;
+            }
+            if (this.model.checkLoad(message.revision)) {
+              this.post({ type: 'loadProgress', revision: message.revision, completed: this.model.registryProgress?.completed });
+            } else {
+              this.update();
+            }
+            break;
           case 'ready':
-            this.update();
+            if (this.detailRequest) this.post(this.detailRequest.message);
+            else this.update();
             break;
           case 'selectPackageJson':
             await this.model.selectPackageJson(message.path);
@@ -834,6 +956,9 @@ class DashboardPanel {
           case 'setColumnWidths':
             await this.setColumnWidths(message.widths);
             break;
+          case 'stopLoading':
+            this.model.stopLoading();
+            break;
           case 'refreshAll':
             await this.model.refreshFromNetwork();
             break;
@@ -844,7 +969,12 @@ class DashboardPanel {
             await this.exportCsv();
             break;
           case 'refreshPackage':
-            await this.refreshPackage(message.name);
+            await this.showPackage(message.name, undefined, true);
+            break;
+          case 'copyPackageInfo':
+            if (this.detailCopy && this.detailCopy.name === message.name) {
+              await copyPackageInfo(vscode, this.detailCopy.items);
+            }
             break;
           case 'openPackage':
             await this.showPackage(message.name);
@@ -871,18 +1001,24 @@ class DashboardPanel {
     this.update();
   }
 
-  async showPackage(name, dependency) {
+  async showPackage(name, dependency, refresh = false) {
     this.show();
-    this.post({ type: 'loading', message: `Loading ${name}...` });
-    const detail = await this.model.getDetail(name, dependency);
-    this.post({ type: 'detail', detail });
+    const request = this.detailRequest = { network: this.model.network };
+    this.post({ type: 'loading', message: `${refresh ? 'Refreshing' : 'Loading'} ${name}...` });
+    try {
+      if (refresh) dependency = await this.model.refreshPackage(name);
+      if (request !== this.detailRequest) return;
+      const detail = await this.model.getDetail(name, dependency);
+      if (request === this.detailRequest) this.showDetail(detail);
+    } catch (error) {
+      if (request !== this.detailRequest) return;
+      if (isCancellation(error)) this.update();
+      else this.post({ type: 'error', message: getErrorMessage(error) });
+    }
   }
 
-  async refreshPackage(name) {
-    this.show();
-    this.post({ type: 'loading', message: `Refreshing ${name}...` });
-    const dependency = await this.model.refreshPackage(name);
-    const detail = await this.model.getDetail(name, dependency);
+  showDetail(detail) {
+    this.detailCopy = { name: detail.name, items: packageCopyItems(detail, detail.packageManager) };
     this.post({ type: 'detail', detail });
   }
 
@@ -946,6 +1082,8 @@ class DashboardPanel {
   }
 
   update() {
+    this.detailRequest = undefined;
+    this.detailCopy = undefined;
     this.post({
       ...this.model.getState(),
       ...this.updater.getState(this.model.selectedPackageJson),
@@ -982,6 +1120,9 @@ class DashboardPanel {
 
   post(message) {
     if (this.panel) {
+      if (this.detailRequest && ['loading', 'detail', 'error'].includes(message.type)) {
+        this.detailRequest.message = message;
+      }
       this.panel.webview.postMessage(message);
     }
   }
@@ -2026,6 +2167,7 @@ async function mapWithConcurrency(items, limit, mapper) {
           latestVersion: '',
           resolvedPublishedAt: '',
           latestPublishedAt: '',
+          registryError: getErrorMessage(error),
           description: getErrorMessage(error),
           npmUrl: `https://www.npmjs.com/package/${items[index].name}`,
           status: 'unknown'

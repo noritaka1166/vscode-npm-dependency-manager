@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Recover missed dashboard updates, report registry failures and stop waiting when the extension host stops responding or registry lookups stall.
+
+- Show local dependencies before registry and security checks finish. Allow stopping a load and returning from a pending detail page.
+- Recover from workspace search and package detail failures. Stop retrying README paths after a network timeout.
+
+- Preview and copy package information from the dependency tree, package details or Command Palette.
+- Added dashboard and refresh actions to the sidebar toolbar. Open Package now offers a package picker from the Command Palette.
+
 - Added multi-word search and exact CVE and GHSA matching across direct and transitive advisories in the dashboard, sidebar and filtered CSV exports.
 
 ## 0.0.10

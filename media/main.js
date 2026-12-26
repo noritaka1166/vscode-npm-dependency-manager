@@ -18,6 +18,8 @@
   const allTableColumns = [packageColumn, ...tableColumns];
   const defaultVisibleColumns = ['current', 'latest', 'update', 'risk', 'action'];
   let searchTimer;
+  let loadTimer;
+  let responseTimer;
   let listScrollTop = 0;
   let showingDetail = false;
   const filterDefaults = { filter: 'all', riskFilter: 'all', updateFilter: 'all', licenseFilter: 'all', searchQuery: '' };
@@ -69,6 +71,19 @@
 
     const message = event.data;
 
+    if (['state', 'loading', 'detail', 'error'].includes(message.type)) {
+      clearTimeout(loadTimer);
+      clearTimeout(responseTimer);
+      if (message.type !== 'state') state.isLoading = false;
+    }
+    if (message.type === 'loadProgress' && state.isLoading && message.revision === state.viewRevision) {
+      clearTimeout(responseTimer);
+      const label = document.querySelector('.inlineLoading p');
+      if (label && Number.isInteger(message.completed)) {
+        label.textContent = `Loading registry data… ${message.completed} of ${state.dependencies.length} complete`;
+      }
+      monitorLoad();
+    }
     if (message.type === 'loading') {
       renderLoading(message.message);
     }
@@ -80,11 +95,18 @@
     if (message.type === 'state') {
       state = {
         ...state,
+        hostUnavailable: false,
         ...message,
         visibleColumns: normalizeVisibleColumns(message.visibleColumns || state.visibleColumns),
         columnWidths: normalizeColumnWidths(message.columnWidths || state.columnWidths)
       };
-      renderList();
+      try {
+        renderList();
+        if (state.isLoading) monitorLoad();
+      } catch (error) {
+        reportWebviewFallback('Dashboard rendering failed', error);
+        renderError(`Could not display dependencies: ${error.message}`);
+      }
     }
 
     if (message.type === 'detail') {
@@ -103,6 +125,22 @@
   });
 
   bindExternalLinks();
+
+  // A webview may miss a state message while starting up or being restored.
+  // Ask for the current revision without starting another network request.
+  function monitorLoad() {
+    clearTimeout(loadTimer);
+    loadTimer = setTimeout(() => {
+      vscode.postMessage({ type: 'checkLoad', revision: state.viewRevision });
+      responseTimer = setTimeout(() => {
+        state.isLoading = false;
+        state.loadingStopped = true;
+        state.message = '';
+        state.hostUnavailable = true;
+        renderList();
+      }, 8000);
+    }, 4000);
+  }
 
   function renderFilterFields() {
     const labels = { filter: 'Dependency type', riskFilter: 'Risk', updateFilter: 'Update' };
@@ -132,7 +170,7 @@
               <button id="exportSbomButton" class="secondaryButton">Software bill of materials (SBOM)</button>
             </div>
           </details>
-          <button id="refreshAllButton" class="secondaryButton" ${state.isLoading ? 'disabled' : ''} title="Reload dependency and security information">${state.isLoading ? 'Refreshing…' : 'Refresh'}</button>
+          <button id="refreshAllButton" class="secondaryButton" title="${state.isLoading ? 'Stop loading and keep available data' : 'Reload dependency and security information'}">${state.isLoading ? 'Stop loading' : 'Refresh'}</button>
         </div>
       </section>
       <div class="projectBar">
@@ -181,7 +219,7 @@
     document.getElementById('refreshAllButton').addEventListener('click', () => {
       clearTimeout(searchTimer);
       sendFilters();
-      vscode.postMessage({ type: 'refreshAll' });
+      vscode.postMessage({ type: state.isLoading ? 'stopLoading' : 'refreshAll' });
     });
     for (const [id, type] of [['exportCsvButton', 'exportCsv'], ['exportSbomButton', 'exportSbom']]) {
       document.getElementById(id).addEventListener('click', () => {
@@ -309,12 +347,17 @@
 
   function renderDependencyContent(visibleDependencies) {
     if (state.isLoading) {
-      return renderInlineLoading(state.message);
+      return renderInlineLoading(state.message) + (state.dependencies.length ? renderDependencyTable(visibleDependencies) : '');
     }
     if (state.message) {
       return `<p class="empty">${escapeHtml(state.message)}</p>`;
     }
-    return renderDependencyTable(visibleDependencies);
+    const notices = [];
+    if (state.hostUnavailable) notices.push('The VS Code extension host did not respond. Select Refresh or reload the window.');
+    else if (state.loadingStopped) notices.push(state.stopReason);
+    const failed = state.dependencies.filter((entry) => entry.registryError);
+    if (failed.length) notices.push(`Registry lookup failed for ${failed.length} of ${state.dependencies.length}. ${failed[0].name}: ${failed[0].registryError}. Select Refresh to retry.`);
+    return notices.map((notice) => `<p role="status">${escapeHtml(notice)}</p>`).join('') + renderDependencyTable(visibleDependencies);
   }
 
   function updateDependencyTable() {
@@ -681,6 +724,7 @@
               <h1>${escapeHtml(detail.name)}</h1>
               <span class="risk packageRisk">${renderRisk(detail)}</span>
               ${updateButtonMarkup}
+              <button id="copyPackageButton" class="secondaryButton compactButton">Copy Package Info…</button>
               <button id="refreshPackageButton" class="secondaryButton compactButton" data-package="${escapeAttr(detail.name)}" title="Clear cache and reload this package">Refresh</button>
             </div>
             <p>${escapeHtml(detail.description || 'No description provided.')}</p>
@@ -756,6 +800,9 @@
     document.getElementById('backButton').addEventListener('click', () => {
       vscode.postMessage({ type: 'backToList' });
     });
+    document.getElementById('copyPackageButton').addEventListener('click', () => {
+      vscode.postMessage({ type: 'copyPackageInfo', name: detail.name });
+    });
     document.getElementById('refreshPackageButton').addEventListener('click', (event) => {
       vscode.postMessage({ type: 'refreshPackage', name: event.currentTarget.dataset.package });
     });
@@ -808,7 +855,10 @@
     spinner.className = 'spinner';
     const text = document.createElement('p');
     text.textContent = String(message || 'Loading...');
-    container.append(spinner, text);
+    const back = document.createElement('button');
+    back.textContent = 'Back to dependencies';
+    back.addEventListener('click', () => vscode.postMessage({ type: 'backToList' }));
+    container.append(spinner, text, back);
     app.replaceChildren(container);
   }
 
@@ -828,8 +878,8 @@
     text.textContent = String(message || '');
     const retryButton = document.createElement('button');
     retryButton.id = 'retryButton';
-    retryButton.textContent = 'Refresh';
-    retryButton.addEventListener('click', () => vscode.postMessage({ type: 'ready' }));
+    retryButton.textContent = 'Back to dependencies';
+    retryButton.addEventListener('click', () => vscode.postMessage({ type: 'backToList' }));
     container.append(text, retryButton);
     app.replaceChildren(container);
   }

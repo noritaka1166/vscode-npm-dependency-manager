@@ -298,3 +298,35 @@ test('CISA Vulnrichment から SSVC の意思決定要素を取得してキャ�
   assert.deepEqual(second, first);
   assert.equal(requests, 1);
 });
+
+test('OSV待機中もnpm auditの検出結果を反映し、残りの依存を未確認に保つ', async () => {
+  const service = new SecurityService();
+  const entries = ['a', 'b'].map((name) => ({ name, resolvedVersion: '1.0.0' }));
+  let release;
+  service.getOsvVulnerabilitiesForDependencies = () => new Promise((resolve) => { release = resolve; });
+  service.getAuditAdvisories = async () => new Map([['a', [{ severity: 'high', title: 'example' }]]]);
+  let waiting;
+  const load = service.enrichDependencies(entries, { exists: false }, (sources) => { waiting = sources; });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(waiting, ['OSV']);
+  assert.equal(entries[0].auditStatus, 'vulnerable');
+  assert.equal(entries[1].auditStatus, 'unknown');
+  release(new Map());
+  await load;
+  assert.equal(entries[0].maxSeverity, 'high');
+  assert.equal(entries[1].auditStatus, 'ok');
+});
+
+test('EPSSを待たずにCISAの両方の取得を開始する', async () => {
+  const service = new SecurityService();
+  let release;
+  service.getEpssScores = () => new Promise((resolve) => { release = resolve; });
+  service.getKevCatalog = async () => new Map();
+  service.getSsvcDecisionPoints = async () => new Map();
+  let waiting;
+  const load = service.getThreatIntelForCves(['CVE-2026-1234'], (sources) => { waiting = sources; });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(waiting, ['EPSS']);
+  release(new Map());
+  await load;
+});

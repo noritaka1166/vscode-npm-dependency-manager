@@ -6,6 +6,18 @@ npm-dependency-manager は、VS Code の中で npm dependencies を確認する�
 
 ![npm-dependency-manager demo](https://raw.githubusercontent.com/noritaka1166/vscode-npm-dependency-manager/main/media/demo.gif)
 
+## パッケージ情報をコピーする
+
+1. アクティビティバーで **npm Packages** を開きます。サイドバー上部のボタンでダッシュボードの表示や再読み込みができます。
+2. 依存パッケージにカーソルを合わせてコピーアイコンを押すか、右クリックして **Copy Package Info…** を選びます。詳細画面にも同じボタンがあります。
+3. プレビューを確認して形式を選びます。たとえば **Dependency JSON** は `{"semver":"^7.8.6"}` のように宣言を保持し、**Resolved package** は `semver@7.8.6` のようにロックファイルで確認できたバージョンを使います。
+
+ツリーを展開すると、間接依存の経路もコピーできます。通常の semver 指定では npm の URL、Markdown リンク、検出したパッケージマネージャーのインストールコマンドも選べます。コマンドは実行されません。形式を選んだときだけクリップボードに書き込みます。
+
+## 読み込みに時間がかかる場合
+
+一覧には、まず `package.json` と `package-lock.json` の情報が表示され、その後に最新版と脆弱性の確認結果が反映されます。**Stop loading** で通信を中断し、取得済みの情報を確認できます。**not checked** は未確認を意味します。確認をやり直すには **Refresh** を押してください。詳細画面の読み込み中も **Back to dependencies** で一覧に戻れます。
+
 ## 機能
 
 - ワークスペース内の `package.json` を検出し、デフォルトではワークスペース直下の `package.json` を優先します。
@@ -88,6 +100,7 @@ account、API key、sign-in は不要です。これらのサービスに、ワ�
 - `npm Packages: Export SBOM`（CycloneDX JSON または SPDX JSON）
 - `npm Packages: Export Dependency Report CSV`
 - `npm Packages: Open Package`
+- `npm Packages: Copy Package Info…`
 
 ## 既知の制限
 

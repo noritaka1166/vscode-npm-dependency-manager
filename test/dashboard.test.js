@@ -108,3 +108,38 @@ test('CVE・GHSAは説明文や番号の部分一致を除き、直接・推移�
   assert.equal(search('http cve-2026-1234 GHSA-abcd-1234-5678'), 'beta');
   assert.equal(search('CVE-2026-12345'), 'gamma');
 });
+
+test('表示更新が届かなければ状態を再確認し、応答なしなら待機を終了する', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../media/main.js'), 'utf8');
+  const timers = new Map();
+  const sent = [];
+  const origin = 'https://webview.test';
+  const app = { addEventListener() {} };
+  let receive;
+  const context = {
+    acquireVsCodeApi: () => ({ getState: () => ({}), postMessage: (message) => sent.push(message) }),
+    document: { getElementById: () => app, addEventListener() {}, querySelector: () => null },
+    window: { location: { origin }, addEventListener(name, fn) { if (name === 'message') receive = (data) => fn({ origin, data }); } },
+    setTimeout(fn, ms) { timers.set(ms, fn); return ms; },
+    clearTimeout(ms) { timers.delete(ms); }
+  };
+  vm.runInNewContext(source.replace('function renderList() {', 'function renderList() { globalThis.view = renderDependencyContent([]); return;'), context);
+  const tick = (ms) => {
+    const callback = timers.get(ms);
+    timers.delete(ms);
+    callback();
+  };
+  receive({ type: 'state', isLoading: true, viewRevision: 5 });
+  tick(4000);
+  assert.equal(sent.at(-1).type, 'checkLoad');
+  assert.equal(sent.at(-1).revision, 5);
+  receive({ type: 'loadProgress', revision: 5, completed: 0 });
+  assert(!timers.has(8000));
+  tick(4000);
+  tick(8000);
+  assert.match(context.view, /host did not respond/);
+  assert.doesNotMatch(context.view, /spinner/);
+  receive({ type: 'state', isLoading: false, loadingStopped: false, viewRevision: 6 });
+  assert.doesNotMatch(context.view, /host did not respond|spinner/);
+  assert.equal(timers.size, 0);
+});

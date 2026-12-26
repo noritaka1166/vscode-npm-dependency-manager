@@ -33,10 +33,10 @@ function createModel(files) {
     require: (name) => name === 'vscode' ? vscode : localRequire(name),
     module: { exports: {} }, Buffer, console
   };
-  vm.runInNewContext(`${fs.readFileSync(filename, 'utf8')}\nmodule.exports.Model = NpmWorkspaceModel;`, sandbox, { filename });
+  vm.runInNewContext(`${fs.readFileSync(filename, 'utf8')}\nmodule.exports.Model = NpmWorkspaceModel; module.exports.Panel = DashboardPanel;`, sandbox, { filename });
   const model = new sandbox.module.exports.Model({ workspaceState: { get: () => undefined, update: async () => {} } });
   model.packageFiles = [...files.keys()].filter((value) => value.endsWith('/package.json')).map((value) => ({ path: value }));
-  return { model, documents };
+  return { model, documents, vscode, Panel: sandbox.module.exports.Panel };
 }
 
 test('依存ツリーでも中間階層を優先し、探索できない同名依存を代用しない', () => {
@@ -315,4 +315,94 @@ test('サイドバーと絞り込みCSVは検索語とCVEの両方が一致し�
   assert.match(csv, /alpha/);
   assert.doesNotMatch(csv, /beta|gamma/);
   assert.match(model.createDependencyReportCsv('all'), /gamma/);
+});
+
+test('起動時のファイル検索失敗を表示し、再検索できる', async () => {
+  const { model, vscode } = createModel(new Map());
+  vscode.workspace.findFiles = async () => { throw new Error('Search failed'); };
+  await assert.rejects(model.refresh(), /Search failed/);
+  assert.equal(model.isLoading, false);
+  assert.equal(model.message, 'Search failed');
+  vscode.workspace.findFiles = async () => [];
+  await model.refresh();
+  assert.equal(model.isLoading, false);
+  assert.match(model.message, /No package.json/);
+});
+
+test('registryを待たずにローカル情報を表示し、停止後は遅い応答を反映しない', async () => {
+  const { model } = createModel(new Map([
+    ['/a/package.json', { dependencies: { example: '^1.0.0' } }],
+    ['/a/package-lock.json', { packages: { 'node_modules/example': { version: '1.2.3' } } }]
+  ]));
+  model.selectedPackageJson = '/a/package.json';
+  stubRegistryAndSecurity(model);
+  let release;
+  model.getRegistryPackage = () => new Promise((resolve) => { release = resolve; });
+  const pending = model.loadDependencies();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(model.isLoading, true);
+  assert.equal(model.dependencies[0].resolvedVersion, '1.2.3');
+  assert.equal(model.dependencies[0].auditStatus, 'unknown');
+  model.stopLoading();
+  assert.equal(model.isLoading, false);
+  assert.equal(model.getState().loadingStopped, true);
+  release({ latestVersion: '3.0.0', versions: {} });
+  await pending;
+  assert.equal(model.dependencies[0].latestVersion, undefined);
+  stubRegistryAndSecurity(model);
+  await model.loadDependencies();
+  assert.equal(model.getState().loadingStopped, false);
+  assert.equal(model.dependencies[0].latestVersion, '2.0.0');
+});
+
+test('README取得がタイムアウトしたら同じホストの別候補を繰り返し待たない', async () => {
+  const { model } = createModel(new Map());
+  let requests = 0;
+  model.network.text = async () => {
+    requests++;
+    throw Object.assign(new Error('timed out'), { name: 'TimeoutError' });
+  };
+  const registry = { homepage: 'https://github.com/example/example' };
+  assert.equal(await model.getFallbackReadme('example', registry), '');
+  assert.equal(requests, 1);
+});
+
+test('サイドバーからの詳細取得失敗でエラーを表示し、一覧に戻った後の応答は無視する', async () => {
+  const { model, Panel } = createModel(new Map());
+  const panel = new Panel({ subscriptions: [] }, model);
+  const messages = [];
+  panel.show = () => {};
+  panel.panel = { webview: { postMessage: (message) => messages.push(message.type) } };
+  model.getDetail = async () => { throw new Error('offline'); };
+  await panel.showPackage('example');
+  assert.deepEqual(messages, ['loading', 'error']);
+  let release;
+  model.getDetail = () => new Promise((resolve) => { release = resolve; });
+  const pending = panel.showPackage('example');
+  panel.context.globalState = { get: () => undefined };
+  panel.update();
+  release({ name: 'example' });
+  await pending;
+  assert.deepEqual(messages, ['loading', 'error', 'loading', 'state']);
+});
+
+test('レジストリの進捗が止まった場合だけ、現在の読み込みを停止する', async () => {
+  const { model } = createModel(new Map([['/a/package.json', { devDependencies: { eslint: '9.39.0' } }]]));
+  model.selectedPackageJson = '/a/package.json';
+  let resolve;
+  model.getRegistryPackage = () => new Promise((finish) => { resolve = finish; });
+  const load = model.loadDependencies();
+  await new Promise((finish) => setImmediate(finish));
+  const { viewRevision } = model.getState();
+  assert(model.checkLoad(viewRevision));
+  model.registryProgress.at -= 21000;
+  assert.equal(model.checkLoad(viewRevision - 1), false);
+  assert.equal(model.isLoading, true);
+  assert.equal(model.checkLoad(viewRevision), false);
+  assert.equal(model.isLoading, false);
+  assert.match(model.getState().stopReason, /Registry lookup stalled/);
+  assert.equal(model.dependencies[0].auditStatus, 'unknown');
+  resolve({ latestVersion: '10.0.0', versions: {} });
+  await load;
+  assert.equal(model.dependencies[0].latestVersion, undefined);
 });

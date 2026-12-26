@@ -6,6 +6,18 @@ npm-dependency-manager helps you inspect npm dependencies without leaving VS Cod
 
 ![npm-dependency-manager demo](https://raw.githubusercontent.com/noritaka1166/vscode-npm-dependency-manager/main/media/demo.gif)
 
+## Copy package information
+
+1. Open **npm Packages** in the Activity Bar. Use the sidebar toolbar to reopen the dashboard or refresh the data.
+2. Hover over a package and select the copy icon, or right-click and choose **Copy Package Info…**. The same action is available on the package detail page.
+3. Preview the formats and select one. **Dependency JSON** preserves the declaration, such as `{"semver":"^7.8.6"}`. **Resolved package** uses a version verified in the lockfile, such as `semver@7.8.6`.
+
+Expand the tree to copy the path to a transitive dependency. For semver ranges, you can also copy the npm URL, a Markdown link or an install command for the detected package manager. The extension writes to the clipboard only after you choose a format. It never runs a command from this menu.
+
+## If loading takes a long time
+
+The list shows local manifest and lockfile data first, followed by registry and security results. Select **Stop loading** to interrupt requests and keep available data. **Not checked** means the security check is incomplete. Select **Refresh** to try again. While a package is loading, select **Back to dependencies** to return to the list.
+
 ## Features
 
 - Finds workspace `package.json` files and prefers the workspace root `package.json` by default.
@@ -88,6 +100,7 @@ No account, API key, or sign-in is required. The extension does not send your wo
 - `npm Packages: Export SBOM` (CycloneDX JSON or SPDX JSON)
 - `npm Packages: Export Dependency Report CSV`
 - `npm Packages: Open Package`
+- `npm Packages: Copy Package Info…`
 
 ## Known Limitations
 

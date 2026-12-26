@@ -61,7 +61,7 @@
   "qna": false,
   "main": "./extension.js",
   "scripts": {
-    "check": "node --check extension.js && node --check lib/security.js && node --check lib/network.js && node --check lib/lock-dependency.js && node --check lib/repository.js && node --check lib/package-manager.js && node --check lib/dependency-update.js && node --check lib/sbom.js && node --check lib/dependency-report.js && node --check media/dependency-search.js && node --check media/main.js",
+    "check": "node --check extension.js && node --check lib/security.js && node --check lib/network.js && node --check lib/lock-dependency.js && node --check lib/repository.js && node --check lib/package-manager.js && node --check lib/package-copy.js && node --check lib/dependency-update.js && node --check lib/sbom.js && node --check lib/dependency-report.js && node --check media/dependency-search.js && node --check media/main.js",
     "test": "node --test",
     "vscode:prepublish": "npm run check",
     "package": "npx @vscode/vsce package",
@@ -89,11 +89,13 @@
     "commands": [
       {
         "command": "workspaceNpmSidebar.show",
-        "title": "npm Packages: Show Dashboard"
+        "title": "npm Packages: Show Dashboard",
+        "icon": "$(dashboard)"
       },
       {
         "command": "workspaceNpmSidebar.refresh",
-        "title": "npm Packages: Refresh"
+        "title": "npm Packages: Refresh",
+        "icon": "$(refresh)"
       },
       {
         "command": "workspaceNpmSidebar.exportSbom",
@@ -106,8 +108,40 @@
       {
         "command": "workspaceNpmSidebar.openPackage",
         "title": "npm Packages: Open Package"
+      },
+      {
+        "command": "workspaceNpmSidebar.copyPackageInfo",
+        "category": "npm Packages",
+        "title": "Copy Package Info…",
+        "icon": "$(copy)"
       }
-    ]
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "workspaceNpmSidebar.show",
+          "when": "view == workspaceNpmSidebar.dependenciesView",
+          "group": "navigation@1"
+        },
+        {
+          "command": "workspaceNpmSidebar.refresh",
+          "when": "view == workspaceNpmSidebar.dependenciesView",
+          "group": "navigation@2"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "workspaceNpmSidebar.copyPackageInfo",
+          "when": "view == workspaceNpmSidebar.dependenciesView && (viewItem == dependency || viewItem == transitiveDependency)",
+          "group": "inline"
+        },
+        {
+          "command": "workspaceNpmSidebar.copyPackageInfo",
+          "when": "view == workspaceNpmSidebar.dependenciesView && (viewItem == dependency || viewItem == transitiveDependency)",
+          "group": "navigation"
+        }
+      ]
+    }
   },
   "devDependencies": {
     "@types/vscode": "^1.90.0"
