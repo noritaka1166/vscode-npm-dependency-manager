@@ -121,3 +121,5 @@ account、API key、sign-in は不要です。これらのサービスに、ワ�
 ローカルでは Node.js 24 を使い、`npm ci --ignore-scripts`、`npm run check`、`npm test`、`npm run test:integration`、`npm run package` の順に実行します。統合テストは `VSCODE_EXECUTABLE_PATH` に実行ファイルを指定しない場合、VS Code 安定版をダウンロードします。画面のない Linux では `xvfb-run -a npm run test:integration` を使います。
 
 `package.json` のバージョンと一致する安定版タグ（例 `v0.0.10`）をプッシュすると、CI を再実行し、検証済み VSIX を添付した GitHub Release を作成します。Marketplace への公開は手動です。
+
+Biome で JavaScript・CSS・JSON を検査します。CI と同じ検査は `npm run check:biome`、整形のみは `npm run format`、Lint のみは `npm run lint`、整形と安全な自動修正は `npm run fix:biome` を実行してください。

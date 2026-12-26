@@ -11,31 +11,47 @@ function createModel(files) {
   const documents = [];
   const vscode = {
     TreeItem: class {},
-    EventEmitter: class { event() {} fire() {} dispose() {} },
-    Uri: { file: (fsPath) => ({ fsPath: fsPath.replaceAll("\\", "/") }) },
+    EventEmitter: class {
+      event() {}
+      fire() {}
+      dispose() {}
+    },
+    Uri: { file: (fsPath) => ({ fsPath: fsPath.replaceAll('\\', '/') }) },
     FileType: { File: 1 },
     workspace: {
       asRelativePath: (value) => value,
       textDocuments: documents,
       fs: {
         async readFile(uri) {
-          if (!files.has(uri.fsPath)) throw Object.assign(new Error('Missing file'), { code: 'FileNotFound' });
+          if (!files.has(uri.fsPath))
+            throw Object.assign(new Error('Missing file'), { code: 'FileNotFound' });
           return Buffer.from(JSON.stringify(files.get(uri.fsPath)));
         },
         async stat(uri) {
-          if (!files.has(uri.fsPath)) throw Object.assign(new Error('Missing file'), { code: 'FileNotFound' });
+          if (!files.has(uri.fsPath))
+            throw Object.assign(new Error('Missing file'), { code: 'FileNotFound' });
           return { type: 1 };
         }
       }
     }
   };
   const sandbox = {
-    require: (name) => name === 'vscode' ? vscode : localRequire(name),
-    module: { exports: {} }, Buffer, console
+    require: (name) => (name === 'vscode' ? vscode : localRequire(name)),
+    module: { exports: {} },
+    Buffer,
+    console
   };
-  vm.runInNewContext(`${fs.readFileSync(filename, 'utf8')}\nmodule.exports.Model = NpmWorkspaceModel; module.exports.Panel = DashboardPanel;`, sandbox, { filename });
-  const model = new sandbox.module.exports.Model({ workspaceState: { get: () => undefined, update: async () => {} } });
-  model.packageFiles = [...files.keys()].filter((value) => value.endsWith('/package.json')).map((value) => ({ path: value }));
+  vm.runInNewContext(
+    `${fs.readFileSync(filename, 'utf8')}\nmodule.exports.Model = NpmWorkspaceModel; module.exports.Panel = DashboardPanel;`,
+    sandbox,
+    { filename }
+  );
+  const model = new sandbox.module.exports.Model({
+    workspaceState: { get: () => undefined, update: async () => {} }
+  });
+  model.packageFiles = [...files.keys()]
+    .filter((value) => value.endsWith('/package.json'))
+    .map((value) => ({ path: value }));
   return { model, documents, vscode, Panel: sandbox.module.exports.Panel };
 }
 
@@ -73,15 +89,23 @@ function stubRegistryAndSecurity(model, versions = { '1.0.0': {}, '2.0.0': {} })
     osvInputs.push(input);
     return new Map();
   };
-  model.security.getThreatIntelForCves = async () => ({ epss: new Map(), kev: new Map(), ssvc: new Map() });
+  model.security.getThreatIntelForCves = async () => ({
+    epss: new Map(),
+    kev: new Map(),
+    ssvc: new Map()
+  });
   return { auditInputs, osvInputs };
 }
 
 test('プロジェクト切り替えで古いregistry通信を中断し、遅れて返る結果をキャッシュしない', async (t) => {
   const originalFetch = global.fetch;
-  t.after(() => { global.fetch = originalFetch; });
+  t.after(() => {
+    global.fetch = originalFetch;
+  });
   let firstStarted;
-  const started = new Promise((resolve) => { firstStarted = resolve; });
+  const started = new Promise((resolve) => {
+    firstStarted = resolve;
+  });
   let releaseFirst;
   let firstSignal;
   let requests = 0;
@@ -90,14 +114,21 @@ test('プロジェクト切り替えで古いregistry通信を中断し、遅れ
     if (requests === 1) {
       firstSignal = options.signal;
       firstStarted();
-      return new Promise((resolve) => { releaseFirst = resolve; });
+      return new Promise((resolve) => {
+        releaseFirst = resolve;
+      });
     }
-    return { ok: true, json: async () => ({ 'dist-tags': { latest: '2.0.0' }, versions: { '2.0.0': {} } }) };
+    return {
+      ok: true,
+      json: async () => ({ 'dist-tags': { latest: '2.0.0' }, versions: { '2.0.0': {} } })
+    };
   };
-  const { model } = createModel(new Map([
-    ['/a/package.json', { dependencies: { example: '^1.0.0' } }],
-    ['/b/package.json', { dependencies: { example: '^2.0.0' } }]
-  ]));
+  const { model } = createModel(
+    new Map([
+      ['/a/package.json', { dependencies: { example: '^1.0.0' } }],
+      ['/b/package.json', { dependencies: { example: '^2.0.0' } }]
+    ])
+  );
   model.selectedPackageJson = '/a/package.json';
   const first = model.loadDependencies();
   await started;
@@ -115,7 +146,9 @@ test('プロジェクト切り替えで古いregistry通信を中断し、遅れ
 
 test('拡張機能終了で詳細画面のregistryとdownloads通信を両方中断する', async (t) => {
   const originalFetch = global.fetch;
-  t.after(() => { global.fetch = originalFetch; });
+  t.after(() => {
+    global.fetch = originalFetch;
+  });
   const signals = [];
   global.fetch = async (_, options) => {
     signals.push(options.signal);
@@ -134,24 +167,38 @@ test('拡張機能終了で詳細画面のregistryとdownloads通信を両方中
 
 test('registryのタイムアウト後に一覧のローディングが終了し再試行できる', async (t) => {
   const originalFetch = global.fetch;
-  t.after(() => { global.fetch = originalFetch; });
+  t.after(() => {
+    global.fetch = originalFetch;
+  });
   global.fetch = async () => new Promise(() => {});
   const { NetworkClient } = require('../lib/network');
-  const { model } = createModel(new Map([['/a/package.json', { dependencies: { example: '^1.0.0' } }]]));
+  const { model } = createModel(
+    new Map([['/a/package.json', { dependencies: { example: '^1.0.0' } }]])
+  );
   model.network = new NetworkClient({ timeoutMs: 5 });
   model.selectedPackageJson = '/a/package.json';
   await model.loadDependencies();
   assert.equal(model.isLoading, false);
   assert.match(model.allDependencies[0].description, /timed out/);
   assert.equal(model.registryCache.size, 0);
-  global.fetch = async () => ({ ok: true, json: async () => ({ 'dist-tags': { latest: '1.0.0' }, versions: { '1.0.0': {} } }) });
+  global.fetch = async () => ({
+    ok: true,
+    json: async () => ({ 'dist-tags': { latest: '1.0.0' }, versions: { '1.0.0': {} } })
+  });
   await model.loadDependencies();
   assert.equal(model.allDependencies[0].latestVersion, '1.0.0');
 });
 
 test('lockfileなし・未対応lockfileでは一覧と詳細に推測した解決済み値を入れず監査しない', async () => {
-  for (const [packageManager, lockfile] of [['npm', ''], ['pnpm', 'pnpm-lock.yaml'], ['yarn', 'yarn.lock'], ['bun', 'bun.lock']]) {
-    const files = new Map([['/a/package.json', { packageManager, dependencies: { example: '^1.0.0' } }]]);
+  for (const [packageManager, lockfile] of [
+    ['npm', ''],
+    ['pnpm', 'pnpm-lock.yaml'],
+    ['yarn', 'yarn.lock'],
+    ['bun', 'bun.lock']
+  ]) {
+    const files = new Map([
+      ['/a/package.json', { packageManager, dependencies: { example: '^1.0.0' } }]
+    ]);
     if (lockfile) files.set(`/a/${lockfile}`, {});
     const { model } = createModel(files);
     const { auditInputs, osvInputs } = stubRegistryAndSecurity(model, { '2.0.0': {} });
@@ -175,12 +222,20 @@ test('lockfileなし・未対応lockfileでは一覧と詳細に推測した解�
 });
 
 test('lockfileで確認した直接依存のバージョンだけを一覧・詳細・監査に使う', async () => {
-  const { model } = createModel(new Map([
-    ['/a/package.json', { dependencies: { example: '^1.0.0' } }],
-    ['/a/package-lock.json', { lockfileVersion: 3, packages: {
-      'node_modules/example': { version: '1.0.0' }
-    } }]
-  ]));
+  const { model } = createModel(
+    new Map([
+      ['/a/package.json', { dependencies: { example: '^1.0.0' } }],
+      [
+        '/a/package-lock.json',
+        {
+          lockfileVersion: 3,
+          packages: {
+            'node_modules/example': { version: '1.0.0' }
+          }
+        }
+      ]
+    ])
+  );
   const { auditInputs, osvInputs } = stubRegistryAndSecurity(model);
   model.selectedPackageJson = '/a/package.json';
   await model.loadDependencies();
@@ -191,16 +246,27 @@ test('lockfileで確認した直接依存のバージョンだけを一覧・詳
     assert.equal(value.auditStatus, 'ok');
   }
   assert.deepEqual(auditInputs[0].example, ['1.0.0']);
-  assert.equal(JSON.stringify(osvInputs[0]), JSON.stringify([{ name: 'example', version: '1.0.0' }]));
+  assert.equal(
+    JSON.stringify(osvInputs[0]),
+    JSON.stringify([{ name: 'example', version: '1.0.0' }])
+  );
 });
 
 test('直接依存のlockエントリがない場合は同名の間接依存を解決済み値に代用しない', async () => {
-  const { model } = createModel(new Map([
-    ['/a/package.json', { dependencies: { example: '^1.0.0' } }],
-    ['/a/package-lock.json', { lockfileVersion: 3, packages: {
-      'node_modules/parent/node_modules/example': { version: '9.0.0' }
-    } }]
-  ]));
+  const { model } = createModel(
+    new Map([
+      ['/a/package.json', { dependencies: { example: '^1.0.0' } }],
+      [
+        '/a/package-lock.json',
+        {
+          lockfileVersion: 3,
+          packages: {
+            'node_modules/parent/node_modules/example': { version: '9.0.0' }
+          }
+        }
+      ]
+    ])
+  );
   stubRegistryAndSecurity(model);
   model.selectedPackageJson = '/a/package.json';
   await model.loadDependencies();
@@ -213,22 +279,36 @@ test('直接依存のlockエントリがない場合は同名の間接依存を�
 test('更新前後のバージョンはregistryの推測値ではなく直接依存のlockfileから読む', async () => {
   const files = new Map([
     ['/a/package.json', { dependencies: { example: '^1.0.0' } }],
-    ['/a/package-lock.json', { lockfileVersion: 3, packages: {
-      'node_modules/example': { version: '1.0.0' },
-      'node_modules/parent/node_modules/example': { version: '9.0.0' }
-    } }]
+    [
+      '/a/package-lock.json',
+      {
+        lockfileVersion: 3,
+        packages: {
+          'node_modules/example': { version: '1.0.0' },
+          'node_modules/parent/node_modules/example': { version: '9.0.0' }
+        }
+      }
+    ]
   ]);
   const { model } = createModel(files);
-  assert.equal((await model.getUpdateContext('example', '/a/package.json')).resolvedVersion, '1.0.0');
+  assert.equal(
+    (await model.getUpdateContext('example', '/a/package.json')).resolvedVersion,
+    '1.0.0'
+  );
   files.get('/a/package-lock.json').packages['node_modules/example'].version = '1.1.0';
-  assert.equal((await model.getUpdateContext('example', '/a/package.json')).resolvedVersion, '1.1.0');
+  assert.equal(
+    (await model.getUpdateContext('example', '/a/package.json')).resolvedVersion,
+    '1.1.0'
+  );
   delete files.get('/a/package-lock.json').packages['node_modules/example'];
   assert.equal((await model.getUpdateContext('example', '/a/package.json')).resolvedVersion, '');
 });
 
 test('lockfile未解析のマネージャーとlockfileなしでは指定値と解決済み値を区別する', async () => {
   for (const packageManager of ['npm', 'pnpm', 'yarn', 'bun']) {
-    const { model } = createModel(new Map([['/a/package.json', { packageManager, dependencies: { example: '^1.0.0' } }]]));
+    const { model } = createModel(
+      new Map([['/a/package.json', { packageManager, dependencies: { example: '^1.0.0' } }]])
+    );
     const context = await model.getUpdateContext('example', '/a/package.json');
     assert.equal(context.range, '^1.0.0');
     assert.equal(context.resolvedVersion, '');
@@ -239,7 +319,10 @@ test('lockfile未解析のマネージャーとlockfileなしでは指定値と�
 test('未保存のpackage.json、別プロジェクト、重複した依存グループを拒否する', async () => {
   const files = new Map([['/a/package.json', { dependencies: { example: '^1.0.0' } }]]);
   const { model, documents } = createModel(files);
-  await assert.rejects(model.getUpdateContext('example', '/b/package.json'), /Select a package.json/);
+  await assert.rejects(
+    model.getUpdateContext('example', '/b/package.json'),
+    /Select a package.json/
+  );
   documents.push({ uri: { fsPath: '/a/package.json' }, isDirty: true });
   await assert.rejects(model.getUpdateContext('example', '/a/package.json'), /Save package.json/);
   documents.length = 0;
@@ -248,17 +331,23 @@ test('未保存のpackage.json、別プロジェクト、重複した依存グ�
 });
 
 test('再取得中にプロジェクトを切り替えても古い応答で上書きしない', async () => {
-  const { model } = createModel(new Map([
-    ['/a/package.json', { dependencies: { first: '^1.0.0' } }],
-    ['/b/package.json', { dependencies: { second: '^2.0.0' } }]
-  ]));
+  const { model } = createModel(
+    new Map([
+      ['/a/package.json', { dependencies: { first: '^1.0.0' } }],
+      ['/b/package.json', { dependencies: { second: '^2.0.0' } }]
+    ])
+  );
   let releaseFirst;
   let firstStarted;
-  const started = new Promise((resolve) => { firstStarted = resolve; });
+  const started = new Promise((resolve) => {
+    firstStarted = resolve;
+  });
   model.getRegistryPackage = async (name) => {
     if (name === 'first') {
       firstStarted();
-      await new Promise((resolve) => { releaseFirst = resolve; });
+      await new Promise((resolve) => {
+        releaseFirst = resolve;
+      });
     }
     const version = name === 'first' ? '1.0.0' : '2.0.0';
     return { latestVersion: version, versions: { [version]: {} } };
@@ -287,11 +376,34 @@ test('更新後の読込エラーでローディング表示が残らない', as
 test('検索と複数フィルタを一括適用し、直後のCSV対象にも同じ結果を使う', async () => {
   const { model } = createModel(new Map());
   model.allDependencies = [
-    { name: 'alpha', description: 'HTTP client', type: 'dependencies', updateType: 'major', license: 'MIT' },
-    { name: 'beta', description: 'HTTP server', type: 'devDependencies', updateType: 'major', license: 'MIT' },
-    { name: 'gamma', description: 'HTTP client', type: 'dependencies', updateType: 'patch', license: 'MIT' }
+    {
+      name: 'alpha',
+      description: 'HTTP client',
+      type: 'dependencies',
+      updateType: 'major',
+      license: 'MIT'
+    },
+    {
+      name: 'beta',
+      description: 'HTTP server',
+      type: 'devDependencies',
+      updateType: 'major',
+      license: 'MIT'
+    },
+    {
+      name: 'gamma',
+      description: 'HTTP client',
+      type: 'dependencies',
+      updateType: 'patch',
+      license: 'MIT'
+    }
   ];
-  const saving = model.setFilters({ filter: 'dependencies', searchQuery: 'HTTP', updateFilter: 'major', licenseFilter: 'MIT' });
+  const saving = model.setFilters({
+    filter: 'dependencies',
+    searchQuery: 'HTTP',
+    updateFilter: 'major',
+    licenseFilter: 'MIT'
+  });
   assert.equal(model.dependencies.length, 1);
   assert.equal(model.dependencies[0].name, 'alpha');
   await saving;
@@ -319,7 +431,9 @@ test('サイドバーと絞り込みCSVは検索語とCVEの両方が一致し�
 
 test('起動時のファイル検索失敗を表示し、再検索できる', async () => {
   const { model, vscode } = createModel(new Map());
-  vscode.workspace.findFiles = async () => { throw new Error('Search failed'); };
+  vscode.workspace.findFiles = async () => {
+    throw new Error('Search failed');
+  };
   await assert.rejects(model.refresh(), /Search failed/);
   assert.equal(model.isLoading, false);
   assert.equal(model.message, 'Search failed');
@@ -330,14 +444,19 @@ test('起動時のファイル検索失敗を表示し、再検索できる', as
 });
 
 test('registryを待たずにローカル情報を表示し、停止後は遅い応答を反映しない', async () => {
-  const { model } = createModel(new Map([
-    ['/a/package.json', { dependencies: { example: '^1.0.0' } }],
-    ['/a/package-lock.json', { packages: { 'node_modules/example': { version: '1.2.3' } } }]
-  ]));
+  const { model } = createModel(
+    new Map([
+      ['/a/package.json', { dependencies: { example: '^1.0.0' } }],
+      ['/a/package-lock.json', { packages: { 'node_modules/example': { version: '1.2.3' } } }]
+    ])
+  );
   model.selectedPackageJson = '/a/package.json';
   stubRegistryAndSecurity(model);
   let release;
-  model.getRegistryPackage = () => new Promise((resolve) => { release = resolve; });
+  model.getRegistryPackage = () =>
+    new Promise((resolve) => {
+      release = resolve;
+    });
   const pending = model.loadDependencies();
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(model.isLoading, true);
@@ -373,11 +492,16 @@ test('サイドバーからの詳細取得失敗でエラーを表示し、一�
   const messages = [];
   panel.show = () => {};
   panel.panel = { webview: { postMessage: (message) => messages.push(message.type) } };
-  model.getDetail = async () => { throw new Error('offline'); };
+  model.getDetail = async () => {
+    throw new Error('offline');
+  };
   await panel.showPackage('example');
   assert.deepEqual(messages, ['loading', 'error']);
   let release;
-  model.getDetail = () => new Promise((resolve) => { release = resolve; });
+  model.getDetail = () =>
+    new Promise((resolve) => {
+      release = resolve;
+    });
   const pending = panel.showPackage('example');
   panel.context.globalState = { get: () => undefined };
   panel.update();
@@ -387,10 +511,15 @@ test('サイドバーからの詳細取得失敗でエラーを表示し、一�
 });
 
 test('レジストリの進捗が止まった場合だけ、現在の読み込みを停止する', async () => {
-  const { model } = createModel(new Map([['/a/package.json', { devDependencies: { eslint: '9.39.0' } }]]));
+  const { model } = createModel(
+    new Map([['/a/package.json', { devDependencies: { eslint: '9.39.0' } }]])
+  );
   model.selectedPackageJson = '/a/package.json';
   let resolve;
-  model.getRegistryPackage = () => new Promise((finish) => { resolve = finish; });
+  model.getRegistryPackage = () =>
+    new Promise((finish) => {
+      resolve = finish;
+    });
   const load = model.loadDependencies();
   await new Promise((finish) => setImmediate(finish));
   const { viewRevision } = model.getState();

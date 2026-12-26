@@ -1,6 +1,8 @@
 // Shared by the dashboard script and the extension host (sidebar and CSV).
 function filterDependencyEntries(entries, searchQuery) {
-  const query = String(searchQuery || '').trim().toLowerCase();
+  const query = String(searchQuery || '')
+    .trim()
+    .toLowerCase();
   if (!query) return entries;
 
   const terms = query.split(/\s+/);
@@ -14,7 +16,12 @@ function filterDependencyEntries(entries, searchQuery) {
     if (!ids.length) return true;
 
     const knownIds = new Set(entry.securitySignals?.cves || []);
-    for (const group of [entry.vulnerabilities, entry.transitiveVulnerabilities, entry.osvVulnerabilities, entry.transitiveOsvVulnerabilities]) {
+    for (const group of [
+      entry.vulnerabilities,
+      entry.transitiveVulnerabilities,
+      entry.osvVulnerabilities,
+      entry.transitiveOsvVulnerabilities
+    ]) {
       for (const advisory of group || []) {
         for (const id of [advisory.id, ...(advisory.aliases || []), ...(advisory.cves || [])]) {
           knownIds.add(String(id).toUpperCase());

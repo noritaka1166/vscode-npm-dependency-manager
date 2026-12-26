@@ -3,25 +3,56 @@ const assert = require('node:assert/strict');
 const { createCycloneDxSbom, createSpdxSbom, resolveLockDependency } = require('../lib/sbom');
 
 test('CycloneDXとSPDXは中間階層の依存を選び、別サブツリーを直接依存として扱わない', () => {
-  const parent = { name: 'parent', version: '1.0.0', path: 'node_modules/root/node_modules/parent', dependencies: { target: '*' } };
-  const intermediate = { name: 'target', version: '2.0.0', path: 'node_modules/root/node_modules/target' };
+  const parent = {
+    name: 'parent',
+    version: '1.0.0',
+    path: 'node_modules/root/node_modules/parent',
+    dependencies: { target: '*' }
+  };
+  const intermediate = {
+    name: 'target',
+    version: '2.0.0',
+    path: 'node_modules/root/node_modules/target'
+  };
   const hoisted = { name: 'target', version: '9.0.0', path: 'node_modules/target' };
-  const sibling = { name: 'missing', version: '3.0.0', path: 'node_modules/sibling/node_modules/missing' };
+  const sibling = {
+    name: 'missing',
+    version: '3.0.0',
+    path: 'node_modules/sibling/node_modules/missing'
+  };
   const input = {
     packageJson: { name: 'app', version: '1.0.0', dependencies: { missing: '*' } },
     packageJsonPath: '/workspace/package.json',
     lockInfo: {
       paths: new Map([parent, intermediate, hoisted, sibling].map((value) => [value.path, value])),
-      packages: new Map([['target', hoisted], ['missing', sibling]])
+      packages: new Map([
+        ['target', hoisted],
+        ['missing', sibling]
+      ])
     }
   };
   const cyclone = createCycloneDxSbom(input);
-  assert.deepEqual(cyclone.dependencies.find((value) => value.ref === 'pkg:npm/parent@1.0.0').dependsOn, ['pkg:npm/target@2.0.0']);
-  assert.deepEqual(cyclone.dependencies.find((value) => value.ref === 'pkg:npm/app@1.0.0').dependsOn, ['npm:missing@unresolved']);
+  assert.deepEqual(
+    cyclone.dependencies.find((value) => value.ref === 'pkg:npm/parent@1.0.0').dependsOn,
+    ['pkg:npm/target@2.0.0']
+  );
+  assert.deepEqual(
+    cyclone.dependencies.find((value) => value.ref === 'pkg:npm/app@1.0.0').dependsOn,
+    ['npm:missing@unresolved']
+  );
   const spdx = createSpdxSbom(input);
   const parentId = spdx.packages.find((value) => value.name === 'parent').SPDXID;
-  const targetId = spdx.packages.find((value) => value.name === 'target' && value.versionInfo === '2.0.0').SPDXID;
-  assert.deepEqual(spdx.relationships.filter((value) => value.spdxElementId === parentId && value.relationshipType === 'DEPENDS_ON').map((value) => value.relatedSpdxElement), [targetId]);
+  const targetId = spdx.packages.find(
+    (value) => value.name === 'target' && value.versionInfo === '2.0.0'
+  ).SPDXID;
+  assert.deepEqual(
+    spdx.relationships
+      .filter(
+        (value) => value.spdxElementId === parentId && value.relationshipType === 'DEPENDS_ON'
+      )
+      .map((value) => value.relatedSpdxElement),
+    [targetId]
+  );
   assert(spdx.packages.some((value) => value.name === 'missing' && value.comment));
 });
 
@@ -75,7 +106,8 @@ test('package-lock の依存グラフを CycloneDX JSON に変換する', () => 
     ['nested', 'root-dependency', 'unpinned']
   );
   assert.deepEqual(
-    sbom.dependencies.find((dependency) => dependency.ref === 'pkg:npm/root-dependency@1.0.0').dependsOn,
+    sbom.dependencies.find((dependency) => dependency.ref === 'pkg:npm/root-dependency@1.0.0')
+      .dependsOn,
     ['pkg:npm/nested@2.0.0']
   );
   assert.deepEqual(
@@ -87,7 +119,11 @@ test('package-lock の依存グラフを CycloneDX JSON に変換する', () => 
 test('ネストしたパッケージから Node.js の探索規則で依存先を解決する', () => {
   const lockInfo = createLockInfo();
   assert.equal(
-    resolveLockDependency('node_modules/root-dependency/node_modules/nested', 'root-dependency', lockInfo).version,
+    resolveLockDependency(
+      'node_modules/root-dependency/node_modules/nested',
+      'root-dependency',
+      lockInfo
+    ).version,
     '1.0.0'
   );
 });
@@ -109,8 +145,16 @@ test('package-lock の依存グラフを SPDX 2.3 JSON に変換する', () => {
   assert.equal(sbom.dataLicense, 'CC0-1.0');
   assert.equal(sbom.documentDescribes.length, 1);
   assert.equal(sbom.packages.length, 4);
-  assert.ok(sbom.packages.every((spdxPackage) => spdxPackage.SPDXID.startsWith('SPDXRef-Package-')));
-  assert.ok(sbom.relationships.some((relationship) => relationship.relationshipType === 'DESCRIBES'));
-  assert.ok(sbom.relationships.some((relationship) => relationship.relationshipType === 'DEV_DEPENDENCY_OF'));
-  assert.ok(sbom.relationships.some((relationship) => relationship.relationshipType === 'DEPENDS_ON'));
+  assert.ok(
+    sbom.packages.every((spdxPackage) => spdxPackage.SPDXID.startsWith('SPDXRef-Package-'))
+  );
+  assert.ok(
+    sbom.relationships.some((relationship) => relationship.relationshipType === 'DESCRIBES')
+  );
+  assert.ok(
+    sbom.relationships.some((relationship) => relationship.relationshipType === 'DEV_DEPENDENCY_OF')
+  );
+  assert.ok(
+    sbom.relationships.some((relationship) => relationship.relationshipType === 'DEPENDS_ON')
+  );
 });

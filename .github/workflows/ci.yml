@@ -55,6 +55,7 @@ jobs:
           cache: npm
 
       - run: npm ci --ignore-scripts --no-audit
+      - run: npm run check:biome
       - run: npm run check
       - run: npm test
       - name: Run VS Code integration tests

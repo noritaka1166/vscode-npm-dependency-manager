@@ -12,7 +12,12 @@ exports.run = async () => {
   }
   for (let attempt = 0; attempt < 50; attempt++) {
     const tabs = vscode.window.tabGroups.all.flatMap((group) => group.tabs);
-    if (tabs.some((tab) => tab.input instanceof vscode.TabInputWebview && tab.label === 'npm Packages')) return;
+    if (
+      tabs.some(
+        (tab) => tab.input instanceof vscode.TabInputWebview && tab.label === 'npm Packages'
+      )
+    )
+      return;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   assert.fail('Dashboard tab did not open');

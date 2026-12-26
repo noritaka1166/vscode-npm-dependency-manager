@@ -21,3 +21,4 @@ test/**
 scripts/**
 .nvmrc
 dist/**
+biome.json

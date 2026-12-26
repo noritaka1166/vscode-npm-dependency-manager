@@ -1,18 +1,31 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { DependencyUpdater, executeUpdateTask, getUpdateTargets } = require('../lib/dependency-update');
+const {
+  DependencyUpdater,
+  executeUpdateTask,
+  getUpdateTargets
+} = require('../lib/dependency-update');
 
 const registry = {
   latestVersion: '2.0.0',
-  versions: Object.fromEntries(['1.0.0', '1.0.5', '1.1.0', '2.0.0', '3.0.0-beta.1'].map((version) => [version, {}]))
+  versions: Object.fromEntries(
+    ['1.0.0', '1.0.5', '1.1.0', '2.0.0', '3.0.0-beta.1'].map((version) => [version, {}])
+  )
 };
 
 function eventSource() {
   const listeners = new Set();
   return {
-    event(listener) { listeners.add(listener); return { dispose: () => listeners.delete(listener) }; },
-    fire(value) { for (const listener of [...listeners]) listener(value); },
-    get size() { return listeners.size; }
+    event(listener) {
+      listeners.add(listener);
+      return { dispose: () => listeners.delete(listener) };
+    },
+    fire(value) {
+      for (const listener of [...listeners]) listener(value);
+    },
+    get size() {
+      return listeners.size;
+    }
   };
 }
 
@@ -22,25 +35,46 @@ function harness(options = {}) {
   const calls = { tasks: [], contexts: [], refresh: 0, notices: [], picks: [], states: [] };
   let installed = false;
   const context = {
-    name: 'example', packageJsonPath: '/project/package.json', type: 'devDependencies',
-    range: '^1.0.0', resolvedVersion: '1.0.0', manifestSignature: 'before',
-    packageManager: { id: 'npm', label: 'npm' }, ...options.context
+    name: 'example',
+    packageJsonPath: '/project/package.json',
+    type: 'devDependencies',
+    range: '^1.0.0',
+    resolvedVersion: '1.0.0',
+    manifestSignature: 'before',
+    packageManager: { id: 'npm', label: 'npm' },
+    ...options.context
   };
   const vscode = {
     workspace: { isTrusted: true, getWorkspaceFolder: () => ({ uri: '/project' }) },
     Uri: { file: (fsPath) => ({ fsPath }) },
-    TaskScope: { Workspace: 1 }, TaskRevealKind: { Always: 1 }, TaskPanelKind: { Dedicated: 2 },
-    Task: class { constructor(definition, scope, name, source, execution) { Object.assign(this, { definition, scope, name, source, execution }); } },
-    ShellExecution: class { constructor(command, args, settings) { Object.assign(this, { command, args, settings }); } },
-    env: { clipboard: { async writeText(text) { calls.copied = text; } } },
+    TaskScope: { Workspace: 1 },
+    TaskRevealKind: { Always: 1 },
+    TaskPanelKind: { Dedicated: 2 },
+    Task: class {
+      constructor(definition, scope, name, source, execution) {
+        Object.assign(this, { definition, scope, name, source, execution });
+      }
+    },
+    ShellExecution: class {
+      constructor(command, args, settings) {
+        Object.assign(this, { command, args, settings });
+      }
+    },
+    env: {
+      clipboard: {
+        async writeText(text) {
+          calls.copied = text;
+        }
+      }
+    },
     window: {
       async showQuickPick(items) {
         calls.picks.push(items);
         return options.pick ? options.pick(items, calls.picks.length) : items[0];
       },
-      async showWarningMessage(message, config, ...actions) {
+      async showWarningMessage(message, _config, ...actions) {
         calls.notices.push({ kind: 'warning', message });
-        return actions.length ? options.confirm?.() ?? 'Run command' : undefined;
+        return actions.length ? (options.confirm?.() ?? 'Run command') : undefined;
       },
       showInformationMessage: (message) => calls.notices.push({ kind: 'info', message }),
       showErrorMessage: (message) => calls.notices.push({ kind: 'error', message })
@@ -63,18 +97,25 @@ function harness(options = {}) {
     }
   };
   const host = {
-    async getContext(name, packageJsonPath) {
+    async getContext(_name, packageJsonPath) {
       calls.contexts.push(packageJsonPath);
       if (options.readError && calls.contexts.length > 2) throw new Error('file unreadable');
-      return { ...context, ...(installed ? { range: '^1.1.0', resolvedVersion: options.noLock ? '' : '1.1.0' } : {}) };
+      return {
+        ...context,
+        ...(installed ? { range: '^1.1.0', resolvedVersion: options.noLock ? '' : '1.1.0' } : {})
+      };
     },
-    async getRegistry() { return registry; },
+    async getRegistry() {
+      return registry;
+    },
     async refresh() {
       calls.refresh++;
       if (options.refreshError) throw new Error('network unavailable');
     }
   };
-  const updater = new DependencyUpdater(vscode, host, () => calls.states.push(structuredClone(updater.getState(context.packageJsonPath))));
+  const updater = new DependencyUpdater(vscode, host, () =>
+    calls.states.push(structuredClone(updater.getState(context.packageJsonPath)))
+  );
   return { updater, calls, context, vscode, host, processEnd, taskEnd };
 }
 
@@ -109,7 +150,12 @@ test('成功後に元のファイルを再読込し、再取得と更新結果�
 });
 
 test('特定バージョンはプレリリースや旧版も選べる', async () => {
-  const h = harness({ pick: (items, index) => index === 1 ? items.find((item) => item.custom) : items.find((item) => item.version === '3.0.0-beta.1') });
+  const h = harness({
+    pick: (items, index) =>
+      index === 1
+        ? items.find((item) => item.custom)
+        : items.find((item) => item.version === '3.0.0-beta.1')
+  });
   await h.updater.run('example', '/project/package.json');
   assert.equal(h.calls.tasks[0].execution.args[1], 'example@3.0.0-beta.1');
 });
@@ -134,7 +180,10 @@ test('終了コード不明とタスク起動失敗を成功扱いしない', as
   for (const options of [{ exitCode: undefined }, { launchError: true }]) {
     const h = harness(options);
     await h.updater.run('example', '/project/package.json');
-    assert.equal(h.updater.getState('/project/package.json').updateResult.status, options.launchError ? 'failed' : 'unknown');
+    assert.equal(
+      h.updater.getState('/project/package.json').updateResult.status,
+      options.launchError ? 'failed' : 'unknown'
+    );
     assert.equal(h.calls.refresh, 1);
     assert.equal(h.processEnd.size + h.taskEnd.size, 0);
   }
@@ -160,25 +209,40 @@ test('lockfileがない結果に選択バージョンを代入しない', async 
 });
 
 test('選択キャンセルとコマンドコピーでは更新も再取得も行わない', async () => {
-  for (const options of [{ pick: () => undefined }, { confirm: () => 'Copy command' }, { confirm: () => 'Cancel' }]) {
+  for (const options of [
+    { pick: () => undefined },
+    { confirm: () => 'Copy command' },
+    { confirm: () => 'Cancel' }
+  ]) {
     const h = harness(options);
     await h.updater.run('example', '/project/package.json');
     assert.equal(h.calls.tasks.length, 0);
     assert.equal(h.calls.refresh, 0);
     assert.equal(h.updater.busy, false);
-    if (options.confirm?.() === 'Copy command') assert.equal(h.calls.copied, "npm install 'example@1.1.0' --save-dev");
+    if (options.confirm?.() === 'Copy command')
+      assert.equal(h.calls.copied, "npm install 'example@1.1.0' --save-dev");
   }
 });
 
 test('選択中にpackage.jsonが変更されたら実行しない', async () => {
-  const h = harness({ confirm: () => { h.context.manifestSignature = 'changed'; return 'Run command'; } });
+  const h = harness({
+    confirm: () => {
+      h.context.manifestSignature = 'changed';
+      return 'Run command';
+    }
+  });
   await h.updater.run('example', '/project/package.json');
   assert.equal(h.calls.tasks.length, 0);
   assert.match(h.calls.notices.at(-1).message, /changed/);
 });
 
 test('未信頼ワークスペースと非対応の依存指定を実行しない', async () => {
-  for (const range of ['file:../local', 'workspace:*', 'npm:other@^1', 'git+https://example.com/repo']) {
+  for (const range of [
+    'file:../local',
+    'workspace:*',
+    'npm:other@^1',
+    'git+https://example.com/repo'
+  ]) {
     const h = harness({ context: { range } });
     await h.updater.run('example', '/project/package.json');
     assert.equal(h.calls.tasks.length, 0);
@@ -192,11 +256,13 @@ test('未信頼ワークスペースと非対応の依存指定を実行しな�
 });
 
 test('別タスクの終了を無視し、プロセスを起動できず終わった場合も待機を解除する', async () => {
-  const h = harness({ onExecute: async (task, processEnd, taskEnd) => {
-    processEnd.fire({ execution: { task: { definition: { updateId: 'other' } } }, exitCode: 0 });
-    taskEnd.fire({ execution: { task } });
-    return { task };
-  } });
+  const h = harness({
+    onExecute: async (task, processEnd, taskEnd) => {
+      processEnd.fire({ execution: { task: { definition: { updateId: 'other' } } }, exitCode: 0 });
+      taskEnd.fire({ execution: { task } });
+      return { task };
+    }
+  });
   const result = await executeUpdateTask(h.vscode, { definition: { updateId: 'test' } });
   assert.equal(result, undefined);
   assert.equal(h.processEnd.size + h.taskEnd.size, 0);
@@ -204,7 +270,12 @@ test('別タスクの終了を無視し、プロセスを起動できず終わ�
 
 test('二重起動を防ぎ、他プロジェクトに結果を混ぜない', async () => {
   let execution;
-  const h = harness({ onExecute: async (task) => { execution = { task }; return execution; } });
+  const h = harness({
+    onExecute: async (task) => {
+      execution = { task };
+      return execution;
+    }
+  });
   const first = h.updater.run('example', '/project/package.json');
   await new Promise((resolve) => setImmediate(resolve));
   await h.updater.run('example', '/other/package.json');

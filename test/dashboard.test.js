@@ -6,31 +6,80 @@ const vm = require('node:vm');
 
 function dashboard(overrides = {}, compact = false) {
   const source = fs.readFileSync(path.join(__dirname, '../media/main.js'), 'utf8');
-  const app = { addEventListener() {}, contains() { return false; } };
+  const app = {
+    addEventListener() {},
+    contains() {
+      return false;
+    }
+  };
   const context = {
     acquireVsCodeApi: () => ({ getState: () => ({}), postMessage() {} }),
-    document: { getElementById: (id) => id === 'app' ? app : undefined, addEventListener() {} },
-    window: { location: { origin: 'https://webview.test' }, matchMedia: () => ({ matches: compact, addEventListener() {} }), addEventListener() {} }
+    document: { getElementById: (id) => (id === 'app' ? app : undefined), addEventListener() {} },
+    window: {
+      location: { origin: 'https://webview.test' },
+      matchMedia: () => ({ matches: compact, addEventListener() {} }),
+      addEventListener() {}
+    }
   };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../media/dependency-search.js'), 'utf8'), context);
-  vm.runInNewContext(source.replace('  vscode.postMessage({ type: \'ready\' });',
-    '  globalThis.dashboard = { state, renderDependencyTable, getVisibleDependencies, renderActiveFilters, renderUpdateStatus, renderPackageCard, renderRisk, renderSecurity };'), context);
+  vm.runInNewContext(
+    fs.readFileSync(path.join(__dirname, '../media/dependency-search.js'), 'utf8'),
+    context
+  );
+  vm.runInNewContext(
+    source.replace(
+      "  vscode.postMessage({ type: 'ready' });",
+      '  globalThis.dashboard = { state, renderDependencyTable, getVisibleDependencies, renderActiveFilters, renderUpdateStatus, renderPackageCard, renderRisk, renderSecurity };'
+    ),
+    context
+  );
   Object.assign(context.dashboard.state, overrides);
   return context.dashboard;
 }
 
 const packages = [
-  { name: 'alpha', description: 'HTTP client', type: 'dependencies', license: 'MIT', updateType: 'patch', auditStatus: 'ok' },
-  { name: 'beta', description: 'HTTP client', type: 'devDependencies', license: 'ISC', updateType: 'major', auditStatus: 'vulnerable' },
-  { name: 'gamma', description: 'HTTP server', type: 'dependencies', license: 'MIT', updateType: 'major', auditStatus: 'unknown' },
-  { name: 'delta', description: 'Validation', type: 'dependencies', license: 'MIT', updateType: 'current', auditStatus: 'ok' }
+  {
+    name: 'alpha',
+    description: 'HTTP client',
+    type: 'dependencies',
+    license: 'MIT',
+    updateType: 'patch',
+    auditStatus: 'ok'
+  },
+  {
+    name: 'beta',
+    description: 'HTTP client',
+    type: 'devDependencies',
+    license: 'ISC',
+    updateType: 'major',
+    auditStatus: 'vulnerable'
+  },
+  {
+    name: 'gamma',
+    description: 'HTTP server',
+    type: 'dependencies',
+    license: 'MIT',
+    updateType: 'major',
+    auditStatus: 'unknown'
+  },
+  {
+    name: 'delta',
+    description: 'Validation',
+    type: 'dependencies',
+    license: 'MIT',
+    updateType: 'current',
+    auditStatus: 'ok'
+  }
 ];
 
 test('OSV失敗を一覧と詳細に表示し、検出なしの成功表示と区別する', () => {
   const ui = dashboard();
   for (const failure of [
     { auditStatus: 'unknown', osvStatus: 'error', osvError: '<img src=x> outage' },
-    { auditStatus: 'unknown', transitiveOsvStatus: 'error', transitiveOsvError: 'Tree lookup failed' }
+    {
+      auditStatus: 'unknown',
+      transitiveOsvStatus: 'error',
+      transitiveOsvError: 'Tree lookup failed'
+    }
   ]) {
     assert.match(ui.renderRisk(failure), /OSV unavailable/);
     const security = ui.renderSecurity(failure);
@@ -40,23 +89,56 @@ test('OSV失敗を一覧と詳細に表示し、検出なしの成功表示と�
     assert(!security.includes('Add or update package-lock.json'));
   }
   assert.match(ui.renderRisk({ auditStatus: 'ok', osvStatus: 'ok' }), /badge ok/);
-  assert.match(ui.renderSecurity({ auditStatus: 'ok', osvStatus: 'ok' }), /No deprecation or known vulnerability signals/);
+  assert.match(
+    ui.renderSecurity({ auditStatus: 'ok', osvStatus: 'ok' }),
+    /No deprecation or known vulnerability signals/
+  );
 });
 
 test('種別・検索・更新・ライセンス条件を組み合わせて絞り込む', () => {
-  const ui = dashboard({ dependencies: packages, filter: 'dependencies', searchQuery: 'http', updateFilter: 'major', licenseFilter: 'MIT' });
-  assert.equal(ui.getVisibleDependencies().map((item) => item.name).join(','), 'gamma');
+  const ui = dashboard({
+    dependencies: packages,
+    filter: 'dependencies',
+    searchQuery: 'http',
+    updateFilter: 'major',
+    licenseFilter: 'MIT'
+  });
+  assert.equal(
+    ui
+      .getVisibleDependencies()
+      .map((item) => item.name)
+      .join(','),
+    'gamma'
+  );
   ui.state.searchQuery = 'none';
   assert.equal(ui.getVisibleDependencies().length, 0);
 });
 
 test('更新とリスクの並べ替えで元のデータ順を変更しない', () => {
   const ui = dashboard({ dependencies: packages, sortBy: 'updates' });
-  assert.equal(ui.getVisibleDependencies().map((item) => item.name).join(','), 'beta,gamma,alpha,delta');
+  assert.equal(
+    ui
+      .getVisibleDependencies()
+      .map((item) => item.name)
+      .join(','),
+    'beta,gamma,alpha,delta'
+  );
   ui.state.sortBy = 'risk';
-  assert.equal(ui.getVisibleDependencies().map((item) => item.name).join(','), 'beta,gamma,alpha,delta');
+  assert.equal(
+    ui
+      .getVisibleDependencies()
+      .map((item) => item.name)
+      .join(','),
+    'beta,gamma,alpha,delta'
+  );
   ui.state.sortBy = 'name';
-  assert.equal(ui.getVisibleDependencies().map((item) => item.name).join(','), 'alpha,beta,delta,gamma');
+  assert.equal(
+    ui
+      .getVisibleDependencies()
+      .map((item) => item.name)
+      .join(','),
+    'alpha,beta,delta,gamma'
+  );
   assert.equal(packages.map((item) => item.name).join(','), 'alpha,beta,gamma,delta');
 });
 
@@ -72,13 +154,26 @@ test('初期表示は主要列に絞り、保存した列設定は維持する',
 test('検索条件とカード内のパッケージ情報をHTMLとして解釈しない', () => {
   const ui = dashboard({ searchQuery: '<img src=x onerror=alert(1)>' });
   assert(!ui.renderActiveFilters().includes('<img'));
-  const card = ui.renderPackageCard({ ...packages[0], name: '<script>x</script>', description: '<img src=x>', currentVersion: '1.0.0' });
+  const card = ui.renderPackageCard({
+    ...packages[0],
+    name: '<script>x</script>',
+    description: '<img src=x>',
+    currentVersion: '1.0.0'
+  });
   assert(!card.includes('<script>'));
   assert(!card.includes('<img'));
 });
 
 test('成功結果は詳細を折りたたみ、失敗の説明は最初から表示する', () => {
-  const ui = dashboard({ updateResult: { status: 'succeeded', name: 'alpha', targetVersion: '2.0.0', before: { range: '^1.0.0' }, after: { range: '^2.0.0' } } });
+  const ui = dashboard({
+    updateResult: {
+      status: 'succeeded',
+      name: 'alpha',
+      targetVersion: '2.0.0',
+      before: { range: '^1.0.0' },
+      after: { range: '^2.0.0' }
+    }
+  });
   assert(!ui.renderUpdateStatus().includes('<details open'));
   ui.state.updateResult.status = 'failed';
   assert(ui.renderUpdateStatus().includes('<details open'));
@@ -87,21 +182,42 @@ test('成功結果は詳細を折りたたみ、失敗の説明は最初から�
 
 test('複数語は名前と説明をまたいで順不同で検索し、空白だけなら全件表示する', () => {
   const ui = dashboard({ dependencies: packages, searchQuery: ' CLIENT　 alpha  http ' });
-  assert.equal(ui.getVisibleDependencies().map((entry) => entry.name).join(','), 'alpha');
+  assert.equal(
+    ui
+      .getVisibleDependencies()
+      .map((entry) => entry.name)
+      .join(','),
+    'alpha'
+  );
   ui.state.searchQuery = '  ';
   assert.equal(ui.getVisibleDependencies().length, packages.length);
 });
 
 test('CVE・GHSAは説明文や番号の部分一致を除き、直接・推移的な検出結果から探す', () => {
-  const ui = dashboard({ dependencies: [
-    { ...packages[0], vulnerabilities: [{ id: 42, url: 'https://github.com/advisories/GHSA-abcd-1234-5678' }] },
-    { ...packages[1], transitiveOsvVulnerabilities: [{ aliases: ['CVE-2026-1234'], id: 'GHSA-abcd-1234-5678' }] },
-    { ...packages[2], description: 'CVE-2026-1234', transitiveVulnerabilities: [{ cves: ['CVE-2026-12345'] }] },
-    { ...packages[3], osvVulnerabilities: [{ id: 'CVE-2026-1234' }] }
-  ] });
+  const ui = dashboard({
+    dependencies: [
+      {
+        ...packages[0],
+        vulnerabilities: [{ id: 42, url: 'https://github.com/advisories/GHSA-abcd-1234-5678' }]
+      },
+      {
+        ...packages[1],
+        transitiveOsvVulnerabilities: [{ aliases: ['CVE-2026-1234'], id: 'GHSA-abcd-1234-5678' }]
+      },
+      {
+        ...packages[2],
+        description: 'CVE-2026-1234',
+        transitiveVulnerabilities: [{ cves: ['CVE-2026-12345'] }]
+      },
+      { ...packages[3], osvVulnerabilities: [{ id: 'CVE-2026-1234' }] }
+    ]
+  });
   const search = (searchQuery) => {
     ui.state.searchQuery = searchQuery;
-    return ui.getVisibleDependencies().map((entry) => entry.name).join(',');
+    return ui
+      .getVisibleDependencies()
+      .map((entry) => entry.name)
+      .join(',');
   };
   assert.equal(search('ghsa-abcd-1234-5678'), 'alpha,beta');
   assert.equal(search('CVE-2026-1234'), 'beta,delta');
@@ -117,13 +233,32 @@ test('表示更新が届かなければ状態を再確認し、応答なしな�
   const app = { addEventListener() {} };
   let receive;
   const context = {
-    acquireVsCodeApi: () => ({ getState: () => ({}), postMessage: (message) => sent.push(message) }),
+    acquireVsCodeApi: () => ({
+      getState: () => ({}),
+      postMessage: (message) => sent.push(message)
+    }),
     document: { getElementById: () => app, addEventListener() {}, querySelector: () => null },
-    window: { location: { origin }, addEventListener(name, fn) { if (name === 'message') receive = (data) => fn({ origin, data }); } },
-    setTimeout(fn, ms) { timers.set(ms, fn); return ms; },
-    clearTimeout(ms) { timers.delete(ms); }
+    window: {
+      location: { origin },
+      addEventListener(name, fn) {
+        if (name === 'message') receive = (data) => fn({ origin, data });
+      }
+    },
+    setTimeout(fn, ms) {
+      timers.set(ms, fn);
+      return ms;
+    },
+    clearTimeout(ms) {
+      timers.delete(ms);
+    }
   };
-  vm.runInNewContext(source.replace('function renderList() {', 'function renderList() { globalThis.view = renderDependencyContent([]); return;'), context);
+  vm.runInNewContext(
+    source.replace(
+      'function renderList() {',
+      'function renderList() { globalThis.view = renderDependencyContent([]); return;'
+    ),
+    context
+  );
   const tick = (ms) => {
     const callback = timers.get(ms);
     timers.delete(ms);
@@ -154,6 +289,11 @@ test('画面幅に合わせて表とカードの片方だけを生成する', ()
 });
 
 test('非表示列のために日付を変換しない', () => {
-  const item = { ...packages[0], get resolvedPublishedAt() { throw new Error('hidden column'); } };
+  const item = {
+    ...packages[0],
+    get resolvedPublishedAt() {
+      throw new Error('hidden column');
+    }
+  };
   assert.match(dashboard().renderDependencyTable([item]), /alpha/);
 });

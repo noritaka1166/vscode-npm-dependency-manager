@@ -5,7 +5,11 @@ const path = require('node:path');
 const MarkdownIt = require('markdown-it');
 const { SecurityService } = require('./lib/security');
 const { normalizeRepositoryUrl } = require('./lib/repository');
-const { PACKAGE_MANAGERS, createPackageInstallCommand, detectPackageManager } = require('./lib/package-manager');
+const {
+  PACKAGE_MANAGERS,
+  createPackageInstallCommand,
+  detectPackageManager
+} = require('./lib/package-manager');
 const { createCycloneDxSbom, createSpdxSbom } = require('./lib/sbom');
 const { createDependencyReportCsv } = require('./lib/dependency-report');
 const { filterDependencyEntries } = require('./media/dependency-search');
@@ -43,7 +47,11 @@ function activate(context) {
     }),
     model.onDidChange((reason) => {
       tree.refresh();
-      if (reason !== 'search' && reason !== 'detailRefresh' && panel.detailRequest?.network !== model.network) {
+      if (
+        reason !== 'search' &&
+        reason !== 'detailRefresh' &&
+        panel.detailRequest?.network !== model.network
+      ) {
         panel.update();
       }
     }),
@@ -60,7 +68,7 @@ function activate(context) {
     }),
     vscode.commands.registerCommand('workspaceNpmSidebar.copyPackageInfo', async (item) => {
       const manager = model.packageManager;
-      const dependency = item?.dependency || await pickPackage(model, 'Copy Package Info');
+      const dependency = item?.dependency || (await pickPackage(model, 'Copy Package Info'));
       if (dependency) await copyPackageInfo(vscode, packageCopyItems(dependency, manager));
     }),
     vscode.commands.registerCommand('workspaceNpmSidebar.openPackage', async (dependency) => {
@@ -78,17 +86,26 @@ function activate(context) {
 
 async function pickPackage(model, title) {
   if (!model.allDependencies.length) {
-    vscode.window.showInformationMessage(model.isLoading ? 'Loading packages. Try again shortly.' : 'Select a package.json with dependencies first.');
+    vscode.window.showInformationMessage(
+      model.isLoading
+        ? 'Loading packages. Try again shortly.'
+        : 'Select a package.json with dependencies first.'
+    );
     return;
   }
   const project = model.selectedPackageJson;
-  const choice = await vscode.window.showQuickPick(model.allDependencies.map((dependency) => ({
-    label: dependency.name,
-    description: `${dependency.type} · ${dependency.currentVersion}`,
-    dependency
-  })), { title, placeHolder: 'Choose a direct dependency' });
+  const choice = await vscode.window.showQuickPick(
+    model.allDependencies.map((dependency) => ({
+      label: dependency.name,
+      description: `${dependency.type} · ${dependency.currentVersion}`,
+      dependency
+    })),
+    { title, placeHolder: 'Choose a direct dependency' }
+  );
   if (choice && project !== model.selectedPackageJson) {
-    vscode.window.showInformationMessage('The selected project changed. Choose the dependency again.');
+    vscode.window.showInformationMessage(
+      'The selected project changed. Choose the dependency again.'
+    );
     return;
   }
   return choice?.dependency;
@@ -171,7 +188,10 @@ class NpmWorkspaceModel {
       return;
     }
 
-    if (!this.selectedPackageJson || !this.packageFiles.some((file) => file.path === this.selectedPackageJson)) {
+    if (
+      !this.selectedPackageJson ||
+      !this.packageFiles.some((file) => file.path === this.selectedPackageJson)
+    ) {
       this.selectedPackageJson = this.packageFiles[0].path;
     }
 
@@ -188,7 +208,9 @@ class NpmWorkspaceModel {
     // A registry request times out after 15s. Only stop if no worker has
     // completed for longer than that, regardless of the size of the project.
     if (this.registryProgress && Date.now() - this.registryProgress.at > 20000) {
-      this.stopLoading('Registry lookup stalled for over 20 seconds. Results may be incomplete. Select Refresh to retry.');
+      this.stopLoading(
+        'Registry lookup stalled for over 20 seconds. Results may be incomplete. Select Refresh to retry.'
+      );
       return false;
     }
     return true;
@@ -247,7 +269,9 @@ class NpmWorkspaceModel {
         currentVersion: current.currentVersion,
         type: current.type
       },
-      lockInfo.paths.get(`node_modules/${name}`), lockInfo, network
+      lockInfo.paths.get(`node_modules/${name}`),
+      lockInfo,
+      network
     );
     network.throwIfCancelled();
     await security.enrichDependencies([refreshed], lockInfo);
@@ -320,7 +344,8 @@ class NpmWorkspaceModel {
       return;
     }
 
-    const loadId = this.loadId = (this.loadId || 0) + 1;
+    const loadId = (this.loadId || 0) + 1;
+    this.loadId = loadId;
     const packageJsonPath = this.selectedPackageJson;
     const network = this.network;
     const security = this.security;
@@ -346,15 +371,22 @@ class NpmWorkspaceModel {
       this.allDependencies = entries.map((entry) => {
         const lock = lockInfo.paths.get(`node_modules/${entry.name}`);
         return {
-          ...entry, ...getLockPackageDetailFields(lock, lockInfo),
-          resolvedVersion: lock?.version || '', auditStatus: 'unknown', updateType: 'unknown'
+          ...entry,
+          ...getLockPackageDetailFields(lock, lockInfo),
+          resolvedVersion: lock?.version || '',
+          auditStatus: 'unknown',
+          updateType: 'unknown'
         };
       });
-      const progress = this.registryProgress = { completed: 0, at: Date.now() };
+      const progress = { completed: 0, at: Date.now() };
+      this.registryProgress = progress;
       // Security checks use the lockfile, so they can start before the registry replies.
       let packages = this.allDependencies;
       const checks = packages.map(({ name, resolvedVersion, lockPath }) => ({
-        name, resolvedVersion, lockPath, auditStatus: 'unknown'
+        name,
+        resolvedVersion,
+        lockPath,
+        auditStatus: 'unknown'
       }));
       let waiting = ['npm audit', 'OSV'];
       let refreshTimer;
@@ -380,7 +412,12 @@ class NpmWorkspaceModel {
           mapWithConcurrency(packages, 8, async (entry) => {
             network.throwIfCancelled();
             try {
-              return await this.enrichDependency(entry, lockInfo.paths.get(`node_modules/${entry.name}`), lockInfo, network);
+              return await this.enrichDependency(
+                entry,
+                lockInfo.paths.get(`node_modules/${entry.name}`),
+                lockInfo,
+                network
+              );
             } finally {
               progress.completed++;
               progress.at = Date.now();
@@ -433,12 +470,23 @@ class NpmWorkspaceModel {
     if (!this.selectedPackageJson || !this.packageJson) {
       throw new Error('Select a package.json before exporting a dependency report.');
     }
-    return createDependencyReportCsv(scope === 'filtered' ? this.dependencies : this.allDependencies);
+    return createDependencyReportCsv(
+      scope === 'filtered' ? this.dependencies : this.allDependencies
+    );
   }
 
   applyDependencyView(emit = true, reason = 'state') {
     this.dependencies = filterDependencyEntries(
-      filterDependencyLicense(filterDependencyUpdate(filterDependencyRisk(filterDependencyType(this.allDependencies, this.filter), this.riskFilter), this.updateFilter), this.licenseFilter),
+      filterDependencyLicense(
+        filterDependencyUpdate(
+          filterDependencyRisk(
+            filterDependencyType(this.allDependencies, this.filter),
+            this.riskFilter
+          ),
+          this.updateFilter
+        ),
+        this.licenseFilter
+      ),
       this.searchQuery
     );
 
@@ -468,7 +516,9 @@ class NpmWorkspaceModel {
       lockOptional: Boolean(lockPackage?.optional),
       lockPeer: Boolean(lockPackage?.peer),
       description: registry.description,
-      license: normalizeLicenseValue(versionInfo.manifest?.license ? versionInfo.manifest.license : registry.license),
+      license: normalizeLicenseValue(
+        versionInfo.manifest?.license ? versionInfo.manifest.license : registry.license
+      ),
       npmUrl: `https://www.npmjs.com/package/${entry.name}`,
       status: getVersionStatus(entry.currentVersion, registry.latestVersion),
       updateType: updateInfo.type,
@@ -485,7 +535,9 @@ class NpmWorkspaceModel {
   async getDetail(name, dependencyHint) {
     const network = this.network;
     const dependency = dependencyHint || this.findKnownDependency(name);
-    const lockPackage = dependency?.lockStatus ? dependency : this.lockInfo.paths.get(`node_modules/${name}`);
+    const lockPackage = dependency?.lockStatus
+      ? dependency
+      : this.lockInfo.paths.get(`node_modules/${name}`);
     const detailData = await this.loadDetailData(name, dependency, lockPackage);
     network.throwIfCancelled();
 
@@ -501,29 +553,36 @@ class NpmWorkspaceModel {
     const weeklyDownloadsPromise = this.getWeeklyDownloads(name, network);
     const earlySecurityPromise = initialResolvedVersion
       ? securityService.getPackageSecurity({
-        name,
-        resolvedVersion: initialResolvedVersion,
-        dependency,
-        lockPackage,
-        lockInfo
-      })
+          name,
+          resolvedVersion: initialResolvedVersion,
+          dependency,
+          lockPackage,
+          lockInfo
+        })
       : null;
 
     const [registry, weeklyDownloads, earlySecurity] = await Promise.all([
-      registryPromise, weeklyDownloadsPromise, earlySecurityPromise
+      registryPromise,
+      weeklyDownloadsPromise,
+      earlySecurityPromise
     ]);
     network.throwIfCancelled();
-    const versionInfo = resolveVersionInfo(registry, initialResolvedVersion || dependency?.currentVersion);
+    const versionInfo = resolveVersionInfo(
+      registry,
+      initialResolvedVersion || dependency?.currentVersion
+    );
     const useRegistryReadme = isUsefulReadme(registry.readme);
     const resolvedVersion = initialResolvedVersion;
     const updateInfo = getUpdateInfo(resolvedVersion, registry.latestVersion);
-    const securityPromise = earlySecurity ? Promise.resolve(earlySecurity) : securityService.getPackageSecurity({
-      name,
-      resolvedVersion,
-      dependency,
-      lockPackage,
-      lockInfo
-    });
+    const securityPromise = earlySecurity
+      ? Promise.resolve(earlySecurity)
+      : securityService.getPackageSecurity({
+          name,
+          resolvedVersion,
+          dependency,
+          lockPackage,
+          lockInfo
+        });
     const [fallbackReadme, security] = await Promise.all([
       useRegistryReadme ? Promise.resolve('') : this.getFallbackReadme(name, registry, network),
       securityPromise
@@ -543,7 +602,15 @@ class NpmWorkspaceModel {
   }
 
   buildDetail(name, dependency, lockPackage, detailData) {
-    const { registry, versionInfo, resolvedVersion, updateInfo, security, weeklyDownloads, readme } = detailData;
+    const {
+      registry,
+      versionInfo,
+      resolvedVersion,
+      updateInfo,
+      security,
+      weeklyDownloads,
+      readme
+    } = detailData;
 
     return {
       name,
@@ -559,7 +626,11 @@ class NpmWorkspaceModel {
       ...getLockPackageDetailFields(lockPackage, this.lockInfo),
       lockInfo: getDetailLockInfo(this.lockInfo, this.packageManager),
       packageManager: this.packageManager,
-      installCommand: createPackageInstallCommand(this.packageManager, name, getDependencyType(dependency)),
+      installCommand: createPackageInstallCommand(
+        this.packageManager,
+        name,
+        getDependencyType(dependency)
+      ),
       npmUrl: `https://www.npmjs.com/package/${name}`,
       ...getRegistryDetailFields(registry, versionInfo),
       ...security,
@@ -614,7 +685,6 @@ class NpmWorkspaceModel {
         // Only a missing file warrants trying another path on the same host.
         if (error.message !== 'HTTP 404') return '';
         reportOptionalFailure(`README fallback lookup failed for ${url}`, error);
-        continue;
       }
     }
 
@@ -626,7 +696,7 @@ class NpmWorkspaceModel {
     return this.allDependencies.find((dependency) => dependency.name === name);
   }
 
-  async getPackageDependencies(dependency, ancestry) {
+  async getPackageDependencies(dependency) {
     const network = this.network;
     const security = this.security;
     const lockInfo = this.lockInfo;
@@ -637,8 +707,13 @@ class NpmWorkspaceModel {
     }
 
     const registry = await this.getRegistryPackage(dependency.name, network);
-    const versionInfo = resolveVersionInfo(registry, dependency.resolvedVersion || dependency.currentVersion);
-    const dependencies = versionInfo.manifest?.dependencies ? versionInfo.manifest.dependencies : {};
+    const versionInfo = resolveVersionInfo(
+      registry,
+      dependency.resolvedVersion || dependency.currentVersion
+    );
+    const dependencies = versionInfo.manifest?.dependencies
+      ? versionInfo.manifest.dependencies
+      : {};
     const entries = Object.entries(dependencies)
       .map(([name, currentVersion]) => ({
         name,
@@ -653,7 +728,9 @@ class NpmWorkspaceModel {
 
     const result = await mapWithConcurrency(entries, 8, async (entry) => {
       network.throwIfCancelled();
-      const lockPackage = dependency.lockPath ? resolveLockDependency(dependency.lockPath, entry.name, lockInfo) : null;
+      const lockPackage = dependency.lockPath
+        ? resolveLockDependency(dependency.lockPath, entry.name, lockInfo)
+        : null;
       return this.enrichDependency(entry, lockPackage, lockInfo, network);
     });
 
@@ -694,7 +771,9 @@ class NpmWorkspaceModel {
       license: data.license || '',
       author: normalizePerson(data.author),
       publisher: normalizePerson(data._npmUser),
-      maintainers: Array.isArray(data.maintainers) ? data.maintainers.map(normalizePerson).filter(Boolean) : [],
+      maintainers: Array.isArray(data.maintainers)
+        ? data.maintainers.map(normalizePerson).filter(Boolean)
+        : [],
       keywords: Array.isArray(data.keywords) ? data.keywords.filter(Boolean) : [],
       createdAt: data.time?.created ? data.time.created : '',
       modifiedAt: data.time?.modified ? data.time.modified : '',
@@ -747,12 +826,19 @@ class NpmWorkspaceModel {
     if (!this.packageFiles.some((file) => file.path === packageJsonPath)) {
       throw new Error('Select a package.json before running an update.');
     }
-    if (vscode.workspace.textDocuments.some((document) => document.uri.fsPath === packageJsonPath && document.isDirty)) {
+    if (
+      vscode.workspace.textDocuments.some(
+        (document) => document.uri.fsPath === packageJsonPath && document.isDirty
+      )
+    ) {
       throw new Error('Save package.json before running an update or reading its result.');
     }
     const packageJson = await readPackageJson(packageJsonPath);
-    const entries = collectDependencyEntries(packageJson, 'all').filter((entry) => entry.name === name);
-    if (entries.length !== 1) throw new Error(`${name} must belong to exactly one direct dependency group.`);
+    const entries = collectDependencyEntries(packageJson, 'all').filter(
+      (entry) => entry.name === name
+    );
+    if (entries.length !== 1)
+      throw new Error(`${name} must belong to exactly one direct dependency group.`);
     const dependency = entries[0];
     const lockInfo = await readLockInfo(packageJsonPath, packageJson);
     return {
@@ -806,16 +892,24 @@ class DependenciesTreeProvider {
   async getChildren(item) {
     if (item?.dependency) {
       if (item.ancestry.includes(item.dependency.name)) {
-        return [new MessageTreeItem(`Circular dependency: ${[...item.ancestry, item.dependency.name].join(' > ')}`)];
+        return [
+          new MessageTreeItem(
+            `Circular dependency: ${[...item.ancestry, item.dependency.name].join(' > ')}`
+          )
+        ];
       }
 
       try {
         const dependencies = filterDependencyEntries(
-          await this.model.getPackageDependencies(item.dependency, item.ancestry),
+          await this.model.getPackageDependencies(item.dependency),
           this.model.searchQuery
         );
         if (!dependencies.length) {
-          return [new MessageTreeItem(`No dependencies for ${item.dependency.name}@${item.dependency.resolvedVersion || item.dependency.currentVersion || 'latest'}`)];
+          return [
+            new MessageTreeItem(
+              `No dependencies for ${item.dependency.name}@${item.dependency.resolvedVersion || item.dependency.currentVersion || 'latest'}`
+            )
+          ];
         }
 
         const ancestry = [...item.ancestry, item.dependency.name];
@@ -826,7 +920,10 @@ class DependenciesTreeProvider {
       }
     }
 
-    if (this.model.message && !(this.model.isLoading && this.model.packageJson && this.model.dependencies.length)) {
+    if (
+      this.model.message &&
+      !(this.model.isLoading && this.model.packageJson && this.model.dependencies.length)
+    ) {
       return [new MessageTreeItem(this.model.message)];
     }
 
@@ -835,7 +932,11 @@ class DependenciesTreeProvider {
     }
 
     if (!this.model.dependencies.length) {
-      return [new MessageTreeItem(this.model.searchQuery ? 'No packages match search' : 'No dependencies found')];
+      return [
+        new MessageTreeItem(
+          this.model.searchQuery ? 'No packages match search' : 'No dependencies found'
+        )
+      ];
     }
 
     return this.model.dependencies.map((dependency) => new DependencyTreeItem(dependency, []));
@@ -876,11 +977,15 @@ class DashboardPanel {
     this.extensionUri = context.extensionUri;
     this.model = model;
     this.panel = undefined;
-    this.updater = new DependencyUpdater(vscode, {
-      getContext: (name, packageJsonPath) => model.getUpdateContext(name, packageJsonPath),
-      getRegistry: (name) => model.getRegistryPackage(name),
-      refresh: () => model.refreshFromNetwork()
-    }, () => this.post({ type: 'updateState', ...this.updater.getState(model.selectedPackageJson) }));
+    this.updater = new DependencyUpdater(
+      vscode,
+      {
+        getContext: (name, packageJsonPath) => model.getUpdateContext(name, packageJsonPath),
+        getRegistry: (name) => model.getRegistryPackage(name),
+        refresh: () => model.refreshFromNetwork()
+      },
+      () => this.post({ type: 'updateState', ...this.updater.getState(model.selectedPackageJson) })
+    );
     context.subscriptions.push(this.updater);
   }
 
@@ -920,7 +1025,11 @@ class DashboardPanel {
               break;
             }
             if (this.model.checkLoad(message.revision)) {
-              this.post({ type: 'loadProgress', revision: message.revision, completed: this.model.registryProgress?.completed });
+              this.post({
+                type: 'loadProgress',
+                revision: message.revision,
+                completed: this.model.registryProgress?.completed
+              });
             } else {
               this.update();
             }
@@ -1003,7 +1112,8 @@ class DashboardPanel {
 
   async showPackage(name, dependency, refresh = false) {
     this.show();
-    const request = this.detailRequest = { network: this.model.network };
+    const request = { network: this.model.network };
+    this.detailRequest = request;
     this.post({ type: 'loading', message: `${refresh ? 'Refreshing' : 'Loading'} ${name}...` });
     try {
       if (refresh) dependency = await this.model.refreshPackage(name);
@@ -1023,20 +1133,25 @@ class DashboardPanel {
   }
 
   async exportSbom() {
-    const selectedFormat = await vscode.window.showQuickPick([
-      { label: 'CycloneDX 1.5 JSON', format: 'cyclonedx', fileName: 'bom.json' },
-      { label: 'SPDX 2.3 JSON', format: 'spdx', fileName: 'sbom.spdx.json' }
-    ], {
-      title: 'Export SBOM',
-      placeHolder: 'Choose an SBOM format'
-    });
+    const selectedFormat = await vscode.window.showQuickPick(
+      [
+        { label: 'CycloneDX 1.5 JSON', format: 'cyclonedx', fileName: 'bom.json' },
+        { label: 'SPDX 2.3 JSON', format: 'spdx', fileName: 'sbom.spdx.json' }
+      ],
+      {
+        title: 'Export SBOM',
+        placeHolder: 'Choose an SBOM format'
+      }
+    );
 
     if (!selectedFormat) {
       return;
     }
 
     const sbom = this.model.createSbom(selectedFormat.format);
-    const defaultUri = vscode.Uri.file(path.join(path.dirname(this.model.selectedPackageJson), selectedFormat.fileName));
+    const defaultUri = vscode.Uri.file(
+      path.join(path.dirname(this.model.selectedPackageJson), selectedFormat.fileName)
+    );
     const targetUri = await vscode.window.showSaveDialog({
       title: `Export ${selectedFormat.label} SBOM`,
       defaultUri,
@@ -1049,28 +1164,35 @@ class DashboardPanel {
 
     const contents = Buffer.from(`${JSON.stringify(sbom, null, 2)}\n`, 'utf8');
     await vscode.workspace.fs.writeFile(targetUri, contents);
-    vscode.window.showInformationMessage(`${selectedFormat.label} SBOM exported to ${vscode.workspace.asRelativePath(targetUri, false)}.`);
+    vscode.window.showInformationMessage(
+      `${selectedFormat.label} SBOM exported to ${vscode.workspace.asRelativePath(targetUri, false)}.`
+    );
   }
 
   async exportCsv() {
-    const selectedScope = await vscode.window.showQuickPick([
-      { label: 'All direct dependencies', scope: 'all' },
-      { label: 'Current search and filters', scope: 'filtered' }
-    ], {
-      title: 'Export Dependency Report CSV',
-      placeHolder: 'Choose the dependencies to include'
-    });
+    const selectedScope = await vscode.window.showQuickPick(
+      [
+        { label: 'All direct dependencies', scope: 'all' },
+        { label: 'Current search and filters', scope: 'filtered' }
+      ],
+      {
+        title: 'Export Dependency Report CSV',
+        placeHolder: 'Choose the dependencies to include'
+      }
+    );
 
     if (!selectedScope) {
       return;
     }
 
     const csv = this.model.createDependencyReportCsv(selectedScope.scope);
-    const defaultUri = vscode.Uri.file(path.join(path.dirname(this.model.selectedPackageJson), 'dependency-report.csv'));
+    const defaultUri = vscode.Uri.file(
+      path.join(path.dirname(this.model.selectedPackageJson), 'dependency-report.csv')
+    );
     const targetUri = await vscode.window.showSaveDialog({
       title: 'Export Dependency Report CSV',
       defaultUri,
-      filters: { 'CSV': ['csv'] }
+      filters: { CSV: ['csv'] }
     });
 
     if (!targetUri) {
@@ -1078,7 +1200,9 @@ class DashboardPanel {
     }
 
     await vscode.workspace.fs.writeFile(targetUri, Buffer.from(csv, 'utf8'));
-    vscode.window.showInformationMessage(`Dependency report exported to ${vscode.workspace.asRelativePath(targetUri, false)}.`);
+    vscode.window.showInformationMessage(
+      `Dependency report exported to ${vscode.workspace.asRelativePath(targetUri, false)}.`
+    );
   }
 
   update() {
@@ -1093,7 +1217,9 @@ class DashboardPanel {
   }
 
   async setVisibleColumns(columns) {
-    const visibleColumns = Array.isArray(columns) ? columns.filter((column) => typeof column === 'string') : [];
+    const visibleColumns = Array.isArray(columns)
+      ? columns.filter((column) => typeof column === 'string')
+      : [];
     await this.context.globalState.update(VISIBLE_COLUMNS_STATE_KEY, visibleColumns);
   }
 
@@ -1129,10 +1255,18 @@ class DashboardPanel {
 
   getHtml(webview) {
     const nonce = getNonce();
-    const domPurifyScriptUri = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, 'node_modules', 'dompurify', 'dist', 'purify.min.js'));
-    const searchUri = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, 'media', 'dependency-search.js'));
-    const scriptUri = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, 'media', 'main.js'));
-    const styleUri = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, 'media', 'styles.css'));
+    const domPurifyScriptUri = webview.asWebviewUri(
+      vscode.Uri.joinPath(this.extensionUri, 'node_modules', 'dompurify', 'dist', 'purify.min.js')
+    );
+    const searchUri = webview.asWebviewUri(
+      vscode.Uri.joinPath(this.extensionUri, 'media', 'dependency-search.js')
+    );
+    const scriptUri = webview.asWebviewUri(
+      vscode.Uri.joinPath(this.extensionUri, 'media', 'main.js')
+    );
+    const styleUri = webview.asWebviewUri(
+      vscode.Uri.joinPath(this.extensionUri, 'media', 'styles.css')
+    );
 
     return `<!DOCTYPE html>
 <html lang="en">
@@ -1176,7 +1310,9 @@ async function findPackageJsonFiles() {
 
 function isWorkspaceRootPackageJson(uri) {
   return (vscode.workspace.workspaceFolders || []).some((folder) => {
-    return path.dirname(uri.fsPath) === folder.uri.fsPath && path.basename(uri.fsPath) === 'package.json';
+    return (
+      path.dirname(uri.fsPath) === folder.uri.fsPath && path.basename(uri.fsPath) === 'package.json'
+    );
   });
 }
 
@@ -1202,22 +1338,29 @@ async function readLockInfo(packageJsonPath, packageJson) {
 }
 
 async function findLockfiles(directory) {
-  const lockfiles = [...new Set(Object.values(PACKAGE_MANAGERS).flatMap((manager) => manager.lockfiles))];
-  const results = await Promise.all(lockfiles.map(async (lockfile) => {
-    try {
-      const stat = await vscode.workspace.fs.stat(vscode.Uri.file(path.join(directory, lockfile)));
-      return isFileType(stat.type) ? lockfile : '';
-    } catch {
-      return '';
-    }
-  }));
+  const lockfiles = [
+    ...new Set(Object.values(PACKAGE_MANAGERS).flatMap((manager) => manager.lockfiles))
+  ];
+  const results = await Promise.all(
+    lockfiles.map(async (lockfile) => {
+      try {
+        const stat = await vscode.workspace.fs.stat(
+          vscode.Uri.file(path.join(directory, lockfile))
+        );
+        return isFileType(stat.type) ? lockfile : '';
+      } catch {
+        return '';
+      }
+    })
+  );
 
   return results.filter(Boolean);
 }
 
 function isFileType(type) {
-  return type === vscode.FileType.File
-    || type === vscode.FileType.File + vscode.FileType.SymbolicLink;
+  return (
+    type === vscode.FileType.File || type === vscode.FileType.File + vscode.FileType.SymbolicLink
+  );
 }
 
 async function readNpmPackageLock(lockPath, packageManager) {
@@ -1357,7 +1500,13 @@ function filterDependencyRisk(entries, filter) {
 
   return entries.filter((entry) => {
     if (filter === 'vulnerable') {
-      return entry.auditStatus === 'vulnerable' || entry.transitiveVulnerabilityCount > 0 || (entry.osvVulnerabilities || []).length || (entry.transitiveOsvVulnerabilities || []).length || (entry.securitySignals?.kev?.length);
+      return (
+        entry.auditStatus === 'vulnerable' ||
+        entry.transitiveVulnerabilityCount > 0 ||
+        (entry.osvVulnerabilities || []).length ||
+        (entry.transitiveOsvVulnerabilities || []).length ||
+        entry.securitySignals?.kev?.length
+      );
     }
     if (filter === 'deprecated') {
       return entry.deprecated;
@@ -1366,7 +1515,15 @@ function filterDependencyRisk(entries, filter) {
       return entry.auditStatus === 'unknown';
     }
     if (filter === 'ok') {
-      return !entry.deprecated && entry.auditStatus !== 'vulnerable' && entry.auditStatus !== 'unknown' && !entry.transitiveVulnerabilityCount && !(entry.osvVulnerabilities || []).length && !(entry.transitiveOsvVulnerabilities || []).length && !(entry.securitySignals?.kev?.length);
+      return (
+        !entry.deprecated &&
+        entry.auditStatus !== 'vulnerable' &&
+        entry.auditStatus !== 'unknown' &&
+        !entry.transitiveVulnerabilityCount &&
+        !(entry.osvVulnerabilities || []).length &&
+        !(entry.transitiveOsvVulnerabilities || []).length &&
+        !entry.securitySignals?.kev?.length
+      );
     }
     return true;
   });
@@ -1487,7 +1644,11 @@ function getUpdateInfo(currentRange, latestVersion) {
   if (!current || !latest) {
     return { type: 'unknown', label: latestVersion ? 'update' : 'unknown' };
   }
-  if (current.major === latest.major && current.minor === latest.minor && current.patch === latest.patch) {
+  if (
+    current.major === latest.major &&
+    current.minor === latest.minor &&
+    current.patch === latest.patch
+  ) {
     return { type: 'current', label: 'current' };
   }
   if (latest.major > current.major) {
@@ -1496,7 +1657,11 @@ function getUpdateInfo(currentRange, latestVersion) {
   if (latest.major === current.major && latest.minor > current.minor) {
     return { type: 'minor', label: 'minor' };
   }
-  if (latest.major === current.major && latest.minor === current.minor && latest.patch > current.patch) {
+  if (
+    latest.major === current.major &&
+    latest.minor === current.minor &&
+    latest.patch > current.patch
+  ) {
     return { type: 'patch', label: 'patch' };
   }
   return { type: 'current', label: 'current' };
@@ -1607,23 +1772,27 @@ async function resolveReadmeAssetUrls(readme, readmeUrl, network) {
   const assetUrlMap = await getReadmeAssetUrlMap(readme, readmeUrl, baseUrl, network);
 
   return String(readme || '')
-    .replace(/(!?\[[^\]\r\n]{0,1000}]\()([^)\s]{1,2048})(\))/g, (match, prefix, url, suffix) => {
+    .replace(/(!?\[[^\]\r\n]{0,1000}]\()([^)\s]{1,2048})(\))/g, (_match, prefix, url, suffix) => {
       return `${prefix}${resolveReadmeUrl(url, baseUrl, assetUrlMap)}${suffix}`;
     })
-    .replace(/^([ \t]{0,32}\[[^\]\r\n]{1,1000}]:[ \t]*)(\S{1,2048})/gm, (match, prefix, url) => {
+    .replace(/^([ \t]{0,32}\[[^\]\r\n]{1,1000}]:[ \t]*)(\S{1,2048})/gm, (_match, prefix, url) => {
       return `${prefix}${resolveReadmeUrl(url, baseUrl, assetUrlMap)}`;
     })
-    .replace(/\s(src|href)\s*=\s*(['"])([^'"]+)\2/gi, (match, attr, quote, url) => {
+    .replace(/\s(src|href)\s*=\s*(['"])([^'"]+)\2/gi, (_match, attr, quote, url) => {
       return ` ${attr}=${quote}${resolveReadmeUrl(url, baseUrl, assetUrlMap)}${quote}`;
     })
-    .replace(/\ssrcset\s*=\s*(['"])([^'"]+)\1/gi, (match, quote, value) => {
-      const resolved = value.split(',').map((part) => {
-        const pieces = part.trim().split(/\s+/);
-        if (!pieces[0]) {
-          return '';
-        }
-        return [resolveReadmeUrl(pieces[0], baseUrl, assetUrlMap), ...pieces.slice(1)].join(' ');
-      }).filter(Boolean).join(', ');
+    .replace(/\ssrcset\s*=\s*(['"])([^'"]+)\1/gi, (_match, quote, value) => {
+      const resolved = value
+        .split(',')
+        .map((part) => {
+          const pieces = part.trim().split(/\s+/);
+          if (!pieces[0]) {
+            return '';
+          }
+          return [resolveReadmeUrl(pieces[0], baseUrl, assetUrlMap), ...pieces.slice(1)].join(' ');
+        })
+        .filter(Boolean)
+        .join(', ');
       return ` srcset=${quote}${resolved}${quote}`;
     });
 }
@@ -1635,17 +1804,19 @@ async function getReadmeAssetUrlMap(readme, readmeUrl, baseUrl, network) {
   }
 
   const urls = getReadmeRelativeAssetUrls(readme);
-  const entries = await Promise.all(urls.map(async (url) => {
-    const primary = resolveReadmeUrl(url, baseUrl);
-    const fallback = resolveReadmeUrl(url, rootBaseUrl);
-    if (primary === fallback || await canFetchAsset(primary, network)) {
+  const entries = await Promise.all(
+    urls.map(async (url) => {
+      const primary = resolveReadmeUrl(url, baseUrl);
+      const fallback = resolveReadmeUrl(url, rootBaseUrl);
+      if (primary === fallback || (await canFetchAsset(primary, network))) {
+        return [url, primary];
+      }
+      if (await canFetchAsset(fallback, network)) {
+        return [url, fallback];
+      }
       return [url, primary];
-    }
-    if (await canFetchAsset(fallback, network)) {
-      return [url, fallback];
-    }
-    return [url, primary];
-  }));
+    })
+  );
   return new Map(entries);
 }
 
@@ -1659,22 +1830,26 @@ function getReadmeRelativeAssetUrls(readme) {
 
   patterns.forEach((pattern) => {
     for (const match of String(readme || '').matchAll(pattern)) {
-      String(match[1] || '').split(',').forEach((part) => {
-        const url = part.trim().split(/\s+/)[0];
-        if (isRelativeAssetUrl(url)) {
-          urls.add(url);
-        }
-      });
+      String(match[1] || '')
+        .split(',')
+        .forEach((part) => {
+          const url = part.trim().split(/\s+/)[0];
+          if (isRelativeAssetUrl(url)) {
+            urls.add(url);
+          }
+        });
     }
   });
   return [...urls];
 }
 
 function isRelativeAssetUrl(url) {
-  return Boolean(url)
-    && !url.startsWith('#')
-    && !/^(https?:|mailto:|data:)/i.test(url)
-    && /\.(svg|png|jpe?g|gif|webp|avif)(?:[?#].*)?$/i.test(url);
+  return (
+    Boolean(url) &&
+    !url.startsWith('#') &&
+    !/^(https?:|mailto:|data:)/i.test(url) &&
+    /\.(svg|png|jpe?g|gif|webp|avif)(?:[?#].*)?$/i.test(url)
+  );
 }
 
 function getGitHubRawRootBaseUrl(readmeUrl) {
@@ -1747,8 +1922,30 @@ function isReadmePath(value) {
 }
 
 function sanitizeReadmeHtml(html) {
-  const blockedTags = ['script', 'style', 'iframe', 'object', 'embed', 'form', 'input', 'button', 'textarea', 'select', 'meta', 'link'];
-  const pairedTags = ['script', 'style', 'iframe', 'object', 'form', 'button', 'textarea', 'select'];
+  const blockedTags = [
+    'script',
+    'style',
+    'iframe',
+    'object',
+    'embed',
+    'form',
+    'input',
+    'button',
+    'textarea',
+    'select',
+    'meta',
+    'link'
+  ];
+  const pairedTags = [
+    'script',
+    'style',
+    'iframe',
+    'object',
+    'form',
+    'button',
+    'textarea',
+    'select'
+  ];
   let sanitized = String(html || '');
   pairedTags.forEach((tagName) => {
     sanitized = removeHtmlElementBlocks(sanitized, tagName);
@@ -1775,10 +1972,7 @@ function sanitizeHtmlTagAttributes(html) {
       break;
     }
 
-    chunks.push(
-      html.slice(cursor, start),
-      sanitizeHtmlTag(html.slice(start, end + 1))
-    );
+    chunks.push(html.slice(cursor, start), sanitizeHtmlTag(html.slice(start, end + 1)));
     cursor = end + 1;
   }
 
@@ -1873,12 +2067,20 @@ function isUnsafeHtmlAttribute(attribute) {
     return true;
   }
   const urlAttributes = new Set(['href', 'src', 'srcset']);
-  return urlAttributes.has(attribute.name)
-    && attribute.value.trimStart().toLowerCase().startsWith('javascript:');
+  return (
+    urlAttributes.has(attribute.name) &&
+    attribute.value.trimStart().toLowerCase().startsWith('javascript:')
+  );
 }
 
 function isHtmlWhitespace(character) {
-  return character === ' ' || character === '\n' || character === '\r' || character === '\t' || character === '\f';
+  return (
+    character === ' ' ||
+    character === '\n' ||
+    character === '\r' ||
+    character === '\t' ||
+    character === '\f'
+  );
 }
 
 function isHtmlAttributeBoundary(character) {
@@ -1967,7 +2169,11 @@ function findHtmlTagStart(lowerHtml, openTag, fromIndex) {
 
 function getTreeDescription(dependency, ancestry = []) {
   const flags = [];
-  if (dependency.updateType && dependency.updateType !== 'current' && dependency.updateType !== 'unknown') {
+  if (
+    dependency.updateType &&
+    dependency.updateType !== 'current' &&
+    dependency.updateType !== 'unknown'
+  ) {
     flags.push(dependency.updateType);
   }
   if (dependency.lockStatus === 'unlocked') {
@@ -1984,7 +2190,9 @@ function getTreeDescription(dependency, ancestry = []) {
   }
 
   const versionText = getTreeVersionText(dependency);
-  const parentText = dependency.parentName ? `via ${dependency.parentName}@${dependency.parentVersion || dependency.resolvedFromVersion || 'unknown'}` : '';
+  const parentText = dependency.parentName
+    ? `via ${dependency.parentName}@${dependency.parentVersion || dependency.resolvedFromVersion || 'unknown'}`
+    : '';
   const depthText = ancestry.length ? `depth ${ancestry.length}` : 'direct';
   return [versionText, parentText || depthText, flags.join(', ')].filter(Boolean).join('  ');
 }
@@ -2034,14 +2242,20 @@ function getTreeTooltip(dependency, ancestry = []) {
 }
 
 function getTreeVersionText(dependency) {
-  if (dependency.currentVersion && dependency.resolvedVersion && dependency.resolvedVersion !== normalizeVersionRange(dependency.currentVersion)) {
+  if (
+    dependency.currentVersion &&
+    dependency.resolvedVersion &&
+    dependency.resolvedVersion !== normalizeVersionRange(dependency.currentVersion)
+  ) {
     return `${dependency.currentVersion} -> ${dependency.resolvedVersion}`;
   }
   return dependency.currentVersion || dependency.resolvedVersion || '-';
 }
 
 function normalizeVersionRange(value) {
-  return String(value || '').replace(/^[~^<>=\s]+/, '').trim();
+  return String(value || '')
+    .replace(/^[~^<>=\s]+/, '')
+    .trim();
 }
 
 function getDependencyIcon(dependency) {
@@ -2056,7 +2270,9 @@ function getDependencyIcon(dependency) {
 
 function resolveVersionInfo(registry, requestedRange) {
   const versions = registry.versions || {};
-  const requestedVersion = String(requestedRange || '').replace(/^[~^<>=\s]+/, '').trim();
+  const requestedVersion = String(requestedRange || '')
+    .replace(/^[~^<>=\s]+/, '')
+    .trim();
 
   if (requestedVersion && versions[requestedVersion]) {
     return { version: requestedVersion, manifest: versions[requestedVersion] };
@@ -2105,20 +2321,26 @@ function getGitHubReadmeCandidates(packageName, registry) {
     packagePath
   ].filter((value, index, list) => value !== undefined && list.indexOf(value) === index);
 
-  const refs = [github.ref, 'canary', 'main', 'master'].filter((value, index, list) => value && list.indexOf(value) === index);
-  return refs.flatMap((ref) =>
-    paths.flatMap((readmePath) => {
-      const prefix = readmePath ? `${readmePath.replace(/\/$/, '')}/` : '';
-      const candidates = [
-        `https://raw.githubusercontent.com/${github.owner}/${github.repo}/${ref}/${prefix}README.md`,
-        `https://raw.githubusercontent.com/${github.owner}/${github.repo}/${ref}/${prefix}readme.md`
-      ];
-      if (explicitReadmePath) {
-        candidates.unshift(`https://raw.githubusercontent.com/${github.owner}/${github.repo}/${ref}/${explicitReadmePath.replace(/^\//, '')}`);
-      }
-      return candidates;
-    })
-  ).filter((url, index, list) => list.indexOf(url) === index);
+  const refs = [github.ref, 'canary', 'main', 'master'].filter(
+    (value, index, list) => value && list.indexOf(value) === index
+  );
+  return refs
+    .flatMap((ref) =>
+      paths.flatMap((readmePath) => {
+        const prefix = readmePath ? `${readmePath.replace(/\/$/, '')}/` : '';
+        const candidates = [
+          `https://raw.githubusercontent.com/${github.owner}/${github.repo}/${ref}/${prefix}README.md`,
+          `https://raw.githubusercontent.com/${github.owner}/${github.repo}/${ref}/${prefix}readme.md`
+        ];
+        if (explicitReadmePath) {
+          candidates.unshift(
+            `https://raw.githubusercontent.com/${github.owner}/${github.repo}/${ref}/${explicitReadmePath.replace(/^\//, '')}`
+          );
+        }
+        return candidates;
+      })
+    )
+    .filter((url, index, list) => list.indexOf(url) === index);
 }
 
 function getExplicitReadmePath(registry) {
@@ -2136,7 +2358,8 @@ function getGitHubRepoInfo(value) {
     .replace(/^git:\/\//, 'https://')
     .replace(/\.git(#.*)?$/, '$1');
 
-  const repositoryPattern = /^https:\/\/github\.com\/([^/]+)\/([^/#]+)(?:\/(?:tree|blob)\/([^/#]+)(?:\/([^#]+))?)?(?:#.*)?$/i;
+  const repositoryPattern =
+    /^https:\/\/github\.com\/([^/]+)\/([^/#]+)(?:\/(?:tree|blob)\/([^/#]+)(?:\/([^#]+))?)?(?:#.*)?$/i;
   const match = repositoryPattern.exec(normalized);
   if (!match) {
     return null;

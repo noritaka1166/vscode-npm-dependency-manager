@@ -62,6 +62,10 @@
   "main": "./extension.js",
   "scripts": {
     "check": "node --check extension.js && node --check lib/security.js && node --check lib/network.js && node --check lib/lock-dependency.js && node --check lib/repository.js && node --check lib/package-manager.js && node --check lib/package-copy.js && node --check lib/dependency-update.js && node --check lib/sbom.js && node --check lib/dependency-report.js && node --check media/dependency-search.js && node --check media/main.js",
+    "check:biome": "biome ci --error-on-warnings .",
+    "fix:biome": "biome check --write .",
+    "format": "biome format --write .",
+    "lint": "biome lint --error-on-warnings .",
     "test": "node --test",
     "test:integration": "node scripts/integration/run.js",
     "vscode:prepublish": "npm run check",
@@ -145,6 +149,7 @@
     }
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.11",
     "@types/vscode": "^1.90.0",
     "@vscode/test-electron": "4.0.0",
     "@vscode/vsce": "^4.1.1"

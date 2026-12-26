@@ -6,7 +6,9 @@ const { NetworkClient } = require('../lib/network');
 function mockFetch(t, handler) {
   const original = global.fetch;
   global.fetch = handler;
-  t.after(() => { global.fetch = original; });
+  t.after(() => {
+    global.fetch = original;
+  });
 }
 
 test('応答ヘッダーを待つ通信をタイムアウトし、signalとリスナーを片付ける', async (t) => {

@@ -1,16 +1,34 @@
-(function () {
+(() => {
   const vscode = acquireVsCodeApi();
   const app = document.getElementById('app');
   const persistedState = vscode.getState() || {};
-  const packageColumn = { key: 'package', label: 'Package', minWidth: 116, defaultWidth: 180, maxWidth: 520 };
+  const packageColumn = {
+    key: 'package',
+    label: 'Package',
+    minWidth: 116,
+    defaultWidth: 180,
+    maxWidth: 520
+  };
   const tableColumns = [
     { key: 'type', label: 'Type', minWidth: 42, defaultWidth: 52, maxWidth: 180 },
     { key: 'license', label: 'License', minWidth: 86, defaultWidth: 110, maxWidth: 360 },
     { key: 'current', label: 'Declared', minWidth: 68, defaultWidth: 92, maxWidth: 260 },
     { key: 'lock', label: 'Lock', minWidth: 70, defaultWidth: 86, maxWidth: 240 },
-    { key: 'currentPublished', label: 'Current published', minWidth: 104, defaultWidth: 128, maxWidth: 300 },
+    {
+      key: 'currentPublished',
+      label: 'Current published',
+      minWidth: 104,
+      defaultWidth: 128,
+      maxWidth: 300
+    },
     { key: 'latest', label: 'Latest', minWidth: 68, defaultWidth: 96, maxWidth: 260 },
-    { key: 'latestPublished', label: 'Latest published', minWidth: 104, defaultWidth: 128, maxWidth: 300 },
+    {
+      key: 'latestPublished',
+      label: 'Latest published',
+      minWidth: 104,
+      defaultWidth: 128,
+      maxWidth: 300
+    },
     { key: 'update', label: 'Update', minWidth: 68, defaultWidth: 88, maxWidth: 220 },
     { key: 'risk', label: 'Risk', minWidth: 86, defaultWidth: 120, maxWidth: 420 },
     { key: 'action', label: 'Action', minWidth: 72, defaultWidth: 88, maxWidth: 220 }
@@ -24,11 +42,34 @@
   let responseTimer;
   let listScrollTop = 0;
   let showingDetail = false;
-  const filterDefaults = { filter: 'all', riskFilter: 'all', updateFilter: 'all', licenseFilter: 'all', searchQuery: '' };
+  const filterDefaults = {
+    filter: 'all',
+    riskFilter: 'all',
+    updateFilter: 'all',
+    licenseFilter: 'all',
+    searchQuery: ''
+  };
   const filterChoices = {
-    filter: [['all', 'All types'], ['dependencies', 'Production'], ['devDependencies', 'Development']],
-    riskFilter: [['all', 'Any risk'], ['vulnerable', 'Vulnerable'], ['deprecated', 'Deprecated'], ['notChecked', 'Not checked'], ['ok', 'No known issues']],
-    updateFilter: [['all', 'Any update'], ['update', 'Updates available'], ['major', 'Major'], ['minor', 'Minor'], ['patch', 'Patch'], ['current', 'Up to date']]
+    filter: [
+      ['all', 'All types'],
+      ['dependencies', 'Production'],
+      ['devDependencies', 'Development']
+    ],
+    riskFilter: [
+      ['all', 'Any risk'],
+      ['vulnerable', 'Vulnerable'],
+      ['deprecated', 'Deprecated'],
+      ['notChecked', 'Not checked'],
+      ['ok', 'No known issues']
+    ],
+    updateFilter: [
+      ['all', 'Any update'],
+      ['update', 'Updates available'],
+      ['major', 'Major'],
+      ['minor', 'Minor'],
+      ['patch', 'Patch'],
+      ['current', 'Up to date']
+    ]
   };
   let state = {
     packageFiles: [],
@@ -78,7 +119,11 @@
       clearTimeout(responseTimer);
       if (message.type !== 'state') state.isLoading = false;
     }
-    if (message.type === 'loadProgress' && state.isLoading && message.revision === state.viewRevision) {
+    if (
+      message.type === 'loadProgress' &&
+      state.isLoading &&
+      message.revision === state.viewRevision
+    ) {
       clearTimeout(responseTimer);
       const label = document.querySelector('.inlineLoading p');
       if (label && Number.isInteger(message.completed)) {
@@ -147,13 +192,17 @@
 
   function renderFilterFields() {
     const labels = { filter: 'Dependency type', riskFilter: 'Risk', updateFilter: 'Update' };
-    return Object.entries(filterChoices).map(([key, choices]) => {
-      const options = choices.map(([value, label]) => {
-        const selected = state[key] === value ? 'selected' : '';
-        return `<option value="${value}" ${selected}>${label}</option>`;
-      }).join('');
-      return `<label class="field"><span>${labels[key]}</span><select data-view-filter="${key}">${options}</select></label>`;
-    }).join('');
+    return Object.entries(filterChoices)
+      .map(([key, choices]) => {
+        const options = choices
+          .map(([value, label]) => {
+            const selected = state[key] === value ? 'selected' : '';
+            return `<option value="${value}" ${selected}>${label}</option>`;
+          })
+          .join('');
+        return `<label class="field"><span>${labels[key]}</span><select data-view-filter="${key}">${options}</select></label>`;
+      })
+      .join('');
   }
 
   function renderList() {
@@ -193,7 +242,16 @@
           </label>
           <label class="field sortField"><span class="srOnly">Sort packages</span>
             <select id="sortSelect" aria-label="Sort packages">
-              ${[['name', 'Name A–Z'], ['updates', 'Major updates first'], ['risk', 'Risk first']].map(([value, label]) => `<option value="${value}" ${state.sortBy === value ? 'selected' : ''}>${label}</option>`).join('')}
+              ${[
+                ['name', 'Name A–Z'],
+                ['updates', 'Major updates first'],
+                ['risk', 'Risk first']
+              ]
+                .map(
+                  ([value, label]) =>
+                    `<option value="${value}" ${state.sortBy === value ? 'selected' : ''}>${label}</option>`
+                )
+                .join('')}
             </select>
           </label>
         </div>
@@ -224,7 +282,10 @@
       sendFilters();
       vscode.postMessage({ type: state.isLoading ? 'stopLoading' : 'refreshAll' });
     });
-    for (const [id, type] of [['exportCsvButton', 'exportCsv'], ['exportSbomButton', 'exportSbom']]) {
+    for (const [id, type] of [
+      ['exportCsvButton', 'exportCsv'],
+      ['exportSbomButton', 'exportSbom']
+    ]) {
       document.getElementById(id).addEventListener('click', () => {
         clearTimeout(searchTimer);
         sendFilters();
@@ -232,11 +293,21 @@
         vscode.postMessage({ type });
       });
     }
-    document.querySelectorAll('[data-quick-view]').forEach((button) => button.addEventListener('click', () => {
-      const view = button.dataset.quickView;
-      setViewFilters({ ...filterDefaults, updateFilter: view === 'updates' ? 'update' : 'all', riskFilter: view === 'risk' ? 'vulnerable' : 'all' });
-    }));
-    document.querySelectorAll('[data-view-filter]').forEach((select) => select.addEventListener('change', () => setViewFilters({ [select.dataset.viewFilter]: select.value })));
+    document.querySelectorAll('[data-quick-view]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const view = button.dataset.quickView;
+        setViewFilters({
+          ...filterDefaults,
+          updateFilter: view === 'updates' ? 'update' : 'all',
+          riskFilter: view === 'risk' ? 'vulnerable' : 'all'
+        });
+      });
+    });
+    document.querySelectorAll('[data-view-filter]').forEach((select) => {
+      select.addEventListener('change', () =>
+        setViewFilters({ [select.dataset.viewFilter]: select.value })
+      );
+    });
     document.getElementById('filtersPanel').addEventListener('toggle', (event) => {
       state.filtersOpen = event.currentTarget.open;
       persistViewState();
@@ -248,7 +319,11 @@
       persistViewState();
       updateDependencyTable();
     });
-    document.getElementById('searchInput').addEventListener('input', (event) => setViewFilters({ searchQuery: event.target.value }, true));
+    document
+      .getElementById('searchInput')
+      .addEventListener('input', (event) =>
+        setViewFilters({ searchQuery: event.target.value }, true)
+      );
     document.getElementById('searchInput').addEventListener('keydown', (event) => {
       if (event.key === 'Escape') setViewFilters({ searchQuery: '' });
     });
@@ -265,14 +340,31 @@
   function renderOverview() {
     const cards = [
       ['all', 'All packages', state.dependencies.length, 'Browse this project'],
-      ['updates', 'Updates available', filterByUpdate(state.dependencies, 'update').length, 'Choose a target version'],
-      ['risk', 'Vulnerable', filterByRisk(state.dependencies, 'vulnerable').length, 'Review security findings']
+      [
+        'updates',
+        'Updates available',
+        filterByUpdate(state.dependencies, 'update').length,
+        'Choose a target version'
+      ],
+      [
+        'risk',
+        'Vulnerable',
+        filterByRisk(state.dependencies, 'vulnerable').length,
+        'Review security findings'
+      ]
     ];
-    return cards.map(([key, label, count, hint]) => `<button class="overviewCard ${key}" data-quick-view="${key}" aria-pressed="false" ${state.isLoading ? 'disabled' : ''}><span>${label}</span><strong>${state.isLoading ? '—' : formatNumber(count)}</strong><small>${hint}</small></button>`).join('');
+    return cards
+      .map(
+        ([key, label, count, hint]) =>
+          `<button class="overviewCard ${key}" data-quick-view="${key}" aria-pressed="false" ${state.isLoading ? 'disabled' : ''}><span>${label}</span><strong>${state.isLoading ? '—' : formatNumber(count)}</strong><small>${hint}</small></button>`
+      )
+      .join('');
   }
 
   function getActiveFilters() {
-    return Object.keys(filterDefaults).filter((key) => state[key] !== filterDefaults[key] && state[key]);
+    return Object.keys(filterDefaults).filter(
+      (key) => state[key] !== filterDefaults[key] && state[key]
+    );
   }
 
   function renderActiveFilters() {
@@ -283,7 +375,8 @@
       if (key === 'searchQuery') {
         label = `Search: ${state[key]}`;
       } else if (key === 'licenseFilter') {
-        const licenseLabel = state[key] === '__unknown__' ? 'Unknown' : getLicenseDisplayValue(state[key]);
+        const licenseLabel =
+          state[key] === '__unknown__' ? 'Unknown' : getLicenseDisplayValue(state[key]);
         label = `License: ${licenseLabel}`;
       } else {
         label = filterChoices[key].find(([value]) => value === state[key])?.[1] || state[key];
@@ -315,60 +408,103 @@
   }
 
   function sendFilters() {
-    vscode.postMessage({ type: 'setFilters', filters: Object.fromEntries(Object.keys(filterDefaults).map((key) => [key, state[key]])) });
+    vscode.postMessage({
+      type: 'setFilters',
+      filters: Object.fromEntries(Object.keys(filterDefaults).map((key) => [key, state[key]]))
+    });
   }
 
   function updateFilterControls() {
     const search = document.getElementById('searchInput');
     if (search && search.value !== state.searchQuery) search.value = state.searchQuery;
-    document.querySelectorAll('[data-view-filter]').forEach((select) => { select.value = state[select.dataset.viewFilter]; });
+    document.querySelectorAll('[data-view-filter]').forEach((select) => {
+      select.value = state[select.dataset.viewFilter];
+    });
     const chips = document.getElementById('activeFilters');
     if (chips) chips.innerHTML = DOMPurify.sanitize(renderActiveFilters());
     const count = document.getElementById('filterCount');
     if (count) count.textContent = getActiveFilters().length || '';
     document.querySelectorAll('[data-quick-view]').forEach((button) => {
-      const expected = { ...filterDefaults, updateFilter: button.dataset.quickView === 'updates' ? 'update' : 'all', riskFilter: button.dataset.quickView === 'risk' ? 'vulnerable' : 'all' };
-      button.setAttribute('aria-pressed', String(Object.keys(expected).every((key) => state[key] === expected[key])));
+      const expected = {
+        ...filterDefaults,
+        updateFilter: button.dataset.quickView === 'updates' ? 'update' : 'all',
+        riskFilter: button.dataset.quickView === 'risk' ? 'vulnerable' : 'all'
+      };
+      button.setAttribute(
+        'aria-pressed',
+        String(Object.keys(expected).every((key) => state[key] === expected[key]))
+      );
     });
   }
 
   document.addEventListener('click', (event) => {
     for (const selector of ['.exportPicker', '.columnPicker']) {
-      if (!event.target.closest(selector)) { const menu = document.querySelector(selector); if (menu) menu.open = false; }
+      if (!event.target.closest(selector)) {
+        const menu = document.querySelector(selector);
+        if (menu) menu.open = false;
+      }
     }
   });
 
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
       const menu = event.target.closest('.exportPicker, .columnPicker');
-      if (menu) { menu.open = false; menu.querySelector('summary').focus(); }
+      if (menu) {
+        menu.open = false;
+        menu.querySelector('summary').focus();
+      }
     }
-    if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.target.closest('input, select, textarea, [contenteditable]')) {
+    if (
+      event.key === '/' &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey &&
+      !event.target.closest('input, select, textarea, [contenteditable]')
+    ) {
       const search = document.getElementById('searchInput');
-      if (search) { event.preventDefault(); search.focus(); }
+      if (search) {
+        event.preventDefault();
+        search.focus();
+      }
     }
   });
 
   function renderDependencyContent(visibleDependencies) {
     if (state.isLoading) {
-      return renderInlineLoading(state.message) + (state.dependencies.length ? renderDependencyTable(visibleDependencies) : '');
+      return (
+        renderInlineLoading(state.message) +
+        (state.dependencies.length ? renderDependencyTable(visibleDependencies) : '')
+      );
     }
     if (state.message) {
       return `<p class="empty">${escapeHtml(state.message)}</p>`;
     }
     const notices = [];
-    if (state.hostUnavailable) notices.push('The VS Code extension host did not respond. Select Refresh or reload the window.');
+    if (state.hostUnavailable)
+      notices.push(
+        'The VS Code extension host did not respond. Select Refresh or reload the window.'
+      );
     else if (state.loadingStopped) notices.push(state.stopReason);
     const failed = state.dependencies.filter((entry) => entry.registryError);
-    if (failed.length) notices.push(`Registry lookup failed for ${failed.length} of ${state.dependencies.length}. ${failed[0].name}: ${failed[0].registryError}. Select Refresh to retry.`);
-    return notices.map((notice) => `<p role="status">${escapeHtml(notice)}</p>`).join('') + renderDependencyTable(visibleDependencies);
+    if (failed.length)
+      notices.push(
+        `Registry lookup failed for ${failed.length} of ${state.dependencies.length}. ${failed[0].name}: ${failed[0].registryError}. Select Refresh to retry.`
+      );
+    return (
+      notices.map((notice) => `<p role="status">${escapeHtml(notice)}</p>`).join('') +
+      renderDependencyTable(visibleDependencies)
+    );
   }
 
   function indexRenderedRows(dependencies) {
     renderedRows.clear();
-    const rows = document.querySelectorAll('#dependencyTable .row:not(.head), #dependencyTable .packageCard');
+    const rows = document.querySelectorAll(
+      '#dependencyTable .row:not(.head), #dependencyTable .packageCard'
+    );
     if (rows.length === dependencies.length) {
-      rows.forEach((row, index) => renderedRows.set(dependencies[index], row));
+      rows.forEach((row, index) => {
+        renderedRows.set(dependencies[index], row);
+      });
     }
   }
 
@@ -380,7 +516,8 @@
 
     const visible = getVisibleDependencies();
     const count = document.getElementById('resultCount');
-    if (count) count.textContent = `${formatNumber(visible.length)} of ${formatNumber(state.dependencies.length)} packages`;
+    if (count)
+      count.textContent = `${formatNumber(visible.length)} of ${formatNumber(state.dependencies.length)} packages`;
     // Filters preserve sort order. Keep the sanitized rows and their event handlers
     // unless the new result needs a row we have not rendered yet.
     if (filtersOnly && visible.length && visible.every((entry) => renderedRows.has(entry))) {
@@ -399,11 +536,18 @@
 
   function bindColumnPicker() {
     document.querySelectorAll('[data-column-toggle]').forEach(bindColumnToggle);
-    document.querySelectorAll('[data-column-preset]').forEach((button) => button.addEventListener('click', () => {
-      state.visibleColumns = button.dataset.columnPreset === 'all' ? tableColumns.map((column) => column.key) : [...defaultVisibleColumns];
-      document.querySelectorAll('[data-column-toggle]').forEach((checkbox) => { checkbox.checked = state.visibleColumns.includes(checkbox.dataset.columnToggle); });
-      handleColumnToggleChange();
-    }));
+    document.querySelectorAll('[data-column-preset]').forEach((button) => {
+      button.addEventListener('click', () => {
+        state.visibleColumns =
+          button.dataset.columnPreset === 'all'
+            ? tableColumns.map((column) => column.key)
+            : [...defaultVisibleColumns];
+        document.querySelectorAll('[data-column-toggle]').forEach((checkbox) => {
+          checkbox.checked = state.visibleColumns.includes(checkbox.dataset.columnToggle);
+        });
+        handleColumnToggleChange();
+      });
+    });
   }
 
   function bindColumnToggle(checkbox) {
@@ -411,7 +555,9 @@
   }
 
   function handleColumnToggleChange() {
-    const selected = [...document.querySelectorAll('[data-column-toggle]:checked')].map(getColumnToggleKey);
+    const selected = [...document.querySelectorAll('[data-column-toggle]:checked')].map(
+      getColumnToggleKey
+    );
     state.visibleColumns = normalizeVisibleColumns(selected);
     persistViewState();
     vscode.postMessage({ type: 'setVisibleColumns', columns: state.visibleColumns });
@@ -444,12 +590,17 @@
   }
 
   function getVisibleDependencies() {
-    const typed = state.dependencies.filter((dependency) => state.filter === 'all' || dependency.type === state.filter);
-    const filtered = filterByLicense(filterByUpdate(filterByRisk(typed, state.riskFilter), state.updateFilter), state.licenseFilter);
+    const typed = state.dependencies.filter(
+      (dependency) => state.filter === 'all' || dependency.type === state.filter
+    );
+    const filtered = filterByLicense(
+      filterByUpdate(filterByRisk(typed, state.riskFilter), state.updateFilter),
+      state.licenseFilter
+    );
     const matching = filterDependencyEntries(filtered, state.searchQuery);
     const priority = (dependency) => {
       if (state.sortBy === 'updates') {
-        return {major:3,minor:2,patch:1}[dependency.updateType] || 0;
+        return { major: 3, minor: 2, patch: 1 }[dependency.updateType] || 0;
       }
       if (state.sortBy === 'risk') {
         return riskPriority(dependency);
@@ -474,7 +625,12 @@
 
     return dependencies.filter((dependency) => {
       if (riskFilter === 'vulnerable') {
-        return dependency.auditStatus === 'vulnerable' || dependency.transitiveVulnerabilityCount > 0 || hasOsv(dependency) || hasKev(dependency);
+        return (
+          dependency.auditStatus === 'vulnerable' ||
+          dependency.transitiveVulnerabilityCount > 0 ||
+          hasOsv(dependency) ||
+          hasKev(dependency)
+        );
       }
       if (riskFilter === 'deprecated') {
         return dependency.deprecated;
@@ -483,7 +639,14 @@
         return dependency.auditStatus === 'unknown';
       }
       if (riskFilter === 'ok') {
-        return !dependency.deprecated && dependency.auditStatus !== 'vulnerable' && dependency.auditStatus !== 'unknown' && !dependency.transitiveVulnerabilityCount && !hasOsv(dependency) && !hasKev(dependency);
+        return (
+          !dependency.deprecated &&
+          dependency.auditStatus !== 'vulnerable' &&
+          dependency.auditStatus !== 'unknown' &&
+          !dependency.transitiveVulnerabilityCount &&
+          !hasOsv(dependency) &&
+          !hasKev(dependency)
+        );
       }
       return true;
     });
@@ -507,7 +670,9 @@
       return dependencies;
     }
 
-    return dependencies.filter((dependency) => getLicenseFilterValue(dependency.license) === licenseFilter);
+    return dependencies.filter(
+      (dependency) => getLicenseFilterValue(dependency.license) === licenseFilter
+    );
   }
 
   function renderDependencyTable(dependencies) {
@@ -528,14 +693,18 @@
           ${renderHeaderCell(packageColumn)}
           ${visibleColumnDefs.map(renderHeaderCell).join('')}
         </div>
-        ${dependencies.map((dependency) => `
+        ${dependencies
+          .map(
+            (dependency) => `
           <div class="row ${getUpdateRowClass(dependency)}">
             <button class="name ${dependency.status}" data-package="${escapeAttr(dependency.name)}" title="${escapeAttr(dependency.description || dependency.name)}">
               ${escapeHtml(dependency.name)}
             </button>
             ${visibleColumnDefs.map((column) => renderDependencyCell(column.key, dependency)).join('')}
           </div>
-        `).join('')}
+        `
+          )
+          .join('')}
         </div>
       </div>
     `;
@@ -561,17 +730,28 @@
 
   function renderDependencyCell(columnKey, dependency) {
     switch (columnKey) {
-      case 'type': return `<span class="pill">${dependency.type === 'dependencies' ? 'dep' : 'dev'}</span>`;
-      case 'license': return `<span class="licenseCell">${renderLicense(dependency.license)}</span>`;
-      case 'current': return `<span class="version">${escapeHtml(dependency.currentVersion)}</span>`;
-      case 'lock': return `<span class="lockCell">${renderLockBadge(dependency)}</span>`;
-      case 'currentPublished': return `<span class="version">${renderDate(dependency.resolvedPublishedAt)}</span>`;
-      case 'latest': return `<span class="version">${escapeHtml(dependency.latestVersion || '-')}</span>`;
-      case 'latestPublished': return `<span class="version">${renderDate(dependency.latestPublishedAt)}</span>`;
-      case 'update': return `<span class="update">${renderUpdate(dependency)}</span>`;
-      case 'risk': return `<span class="risk">${renderRisk(dependency)}</span>`;
-      case 'action': return `<span class="actionCell">${renderUpdateAction(dependency)}</span>`;
-      default: return '';
+      case 'type':
+        return `<span class="pill">${dependency.type === 'dependencies' ? 'dep' : 'dev'}</span>`;
+      case 'license':
+        return `<span class="licenseCell">${renderLicense(dependency.license)}</span>`;
+      case 'current':
+        return `<span class="version">${escapeHtml(dependency.currentVersion)}</span>`;
+      case 'lock':
+        return `<span class="lockCell">${renderLockBadge(dependency)}</span>`;
+      case 'currentPublished':
+        return `<span class="version">${renderDate(dependency.resolvedPublishedAt)}</span>`;
+      case 'latest':
+        return `<span class="version">${escapeHtml(dependency.latestVersion || '-')}</span>`;
+      case 'latestPublished':
+        return `<span class="version">${renderDate(dependency.latestPublishedAt)}</span>`;
+      case 'update':
+        return `<span class="update">${renderUpdate(dependency)}</span>`;
+      case 'risk':
+        return `<span class="risk">${renderRisk(dependency)}</span>`;
+      case 'action':
+        return `<span class="actionCell">${renderUpdateAction(dependency)}</span>`;
+      default:
+        return '';
     }
   }
 
@@ -589,12 +769,16 @@
             <input type="checkbox" checked disabled>
             <span>Package</span>
           </label>
-          ${tableColumns.map((column) => `
+          ${tableColumns
+            .map(
+              (column) => `
             <label class="columnOption">
               <input type="checkbox" data-column-toggle="${escapeAttr(column.key)}" ${visibleColumns.includes(column.key) ? 'checked' : ''}>
               <span>${escapeHtml(column.label)}</span>
             </label>
-          `).join('')}
+          `
+            )
+            .join('')}
         </div>
       </details>
     `;
@@ -609,7 +793,9 @@
 
   function normalizeVisibleColumns(columns) {
     const allowed = new Set(tableColumns.map((column) => column.key));
-    return Array.isArray(columns) ? columns.filter((column) => allowed.has(column)) : defaultVisibleColumns;
+    return Array.isArray(columns)
+      ? columns.filter((column) => allowed.has(column))
+      : defaultVisibleColumns;
   }
 
   function normalizeColumnWidths(widths) {
@@ -639,12 +825,22 @@
     return Math.min(Math.max(Math.round(effectiveWidth), column.minWidth), column.maxWidth);
   }
 
-  function getDependencyGridTemplate(visibleColumnDefs = tableColumns.filter((column) => normalizeVisibleColumns(state.visibleColumns).includes(column.key))) {
-    return [`minmax(${getColumnWidth('package')}px, 1fr)`, ...visibleColumnDefs.map((column) => `${getColumnWidth(column.key)}px`)].join(' ');
+  function getDependencyGridTemplate(
+    visibleColumnDefs = tableColumns.filter((column) =>
+      normalizeVisibleColumns(state.visibleColumns).includes(column.key)
+    )
+  ) {
+    return [
+      `minmax(${getColumnWidth('package')}px, 1fr)`,
+      ...visibleColumnDefs.map((column) => `${getColumnWidth(column.key)}px`)
+    ].join(' ');
   }
 
   function getDependencyMinWidth(visibleColumnDefs) {
-    return [packageColumn, ...visibleColumnDefs].reduce((total, column) => total + getColumnWidth(column.key) + 6, 16);
+    return [packageColumn, ...visibleColumnDefs].reduce(
+      (total, column) => total + getColumnWidth(column.key) + 6,
+      16
+    );
   }
 
   function applyColumnWidths() {
@@ -652,9 +848,14 @@
     if (!list) {
       return;
     }
-    const visibleColumnDefs = tableColumns.filter((column) => normalizeVisibleColumns(state.visibleColumns).includes(column.key));
+    const visibleColumnDefs = tableColumns.filter((column) =>
+      normalizeVisibleColumns(state.visibleColumns).includes(column.key)
+    );
     list.style.setProperty('--dependency-columns', getDependencyGridTemplate(visibleColumnDefs));
-    list.style.setProperty('--dependency-min-width', `${getDependencyMinWidth(visibleColumnDefs)}px`);
+    list.style.setProperty(
+      '--dependency-min-width',
+      `${getDependencyMinWidth(visibleColumnDefs)}px`
+    );
   }
 
   function bindColumnResizers() {
@@ -836,25 +1037,29 @@
   }
 
   function bindExternalLinks() {
-    app.addEventListener('click', (event) => {
-      const link = event.target.closest('a[href]');
-      if (!link || !app.contains(link)) {
-        return;
-      }
+    app.addEventListener(
+      'click',
+      (event) => {
+        const link = event.target.closest('a[href]');
+        if (!link || !app.contains(link)) {
+          return;
+        }
 
-      const href = link.getAttribute('href') || '';
-      if (href.startsWith('#')) {
-        return;
-      }
+        const href = link.getAttribute('href') || '';
+        if (href.startsWith('#')) {
+          return;
+        }
 
-      event.preventDefault();
-      event.stopImmediatePropagation();
+        event.preventDefault();
+        event.stopImmediatePropagation();
 
-      const url = toExternalUrl(href);
-      if (url) {
-        vscode.postMessage({ type: 'openExternal', url });
-      }
-    }, true);
+        const url = toExternalUrl(href);
+        if (url) {
+          vscode.postMessage({ type: 'openExternal', url });
+        }
+      },
+      true
+    );
   }
 
   function toExternalUrl(href) {
@@ -916,13 +1121,18 @@
     const selected = state.licenseFilter || 'all';
     return [
       `<option value="all" ${selected === 'all' ? 'selected' : ''}>All licenses</option>`,
-      ...options.map((option) => `<option value="${escapeAttr(option.value)}" ${selected === option.value ? 'selected' : ''}>${escapeHtml(option.label)}</option>`)
+      ...options.map(
+        (option) =>
+          `<option value="${escapeAttr(option.value)}" ${selected === option.value ? 'selected' : ''}>${escapeHtml(option.label)}</option>`
+      )
     ].join('');
   }
 
   function renderCompactStatus(packageManager, lockInfo) {
     const managerLabel = formatPackageManager(packageManager);
-    const lockLabel = lockInfo?.exists ? (lockInfo.label || packageManager?.lockfile || 'lockfile') : 'no lock';
+    const lockLabel = lockInfo?.exists
+      ? lockInfo.label || packageManager?.lockfile || 'lockfile'
+      : 'no lock';
     return `${escapeHtml(managerLabel)} / ${escapeHtml(lockLabel)}`;
   }
 
@@ -941,7 +1151,9 @@
       lockfile: 'lockfile',
       default: 'default'
     };
-    const source = packageManager?.source ? ` (${sourceLabels[packageManager.source] || packageManager.source})` : '';
+    const source = packageManager?.source
+      ? ` (${sourceLabels[packageManager.source] || packageManager.source})`
+      : '';
     return `${escapeHtml(formatPackageManager(packageManager))}${escapeHtml(source)}`;
   }
 
@@ -962,10 +1174,14 @@
       badges.push('<span class="badge deprecated">deprecated</span>');
     }
     if (dependency.auditStatus === 'vulnerable') {
-      badges.push(`<span class="badge vulnerable">${escapeHtml(dependency.maxSeverity || 'vuln')}</span>`);
+      badges.push(
+        `<span class="badge vulnerable">${escapeHtml(dependency.maxSeverity || 'vuln')}</span>`
+      );
     }
     if (hasOsv(dependency)) {
-      badges.push(`<span class="badge osv">OSV ${formatNumber((dependency.osvVulnerabilities || []).length + (dependency.transitiveOsvVulnerabilities || []).length)}</span>`);
+      badges.push(
+        `<span class="badge osv">OSV ${formatNumber((dependency.osvVulnerabilities || []).length + (dependency.transitiveOsvVulnerabilities || []).length)}</span>`
+      );
     }
     if (hasKev(dependency)) {
       badges.push(`<span class="badge kev">KEV</span>`);
@@ -974,10 +1190,14 @@
       badges.push('<span class="badge ssvc">SSVC</span>');
     }
     if (Number.isFinite(dependency.securitySignals?.maxEpss?.epss)) {
-      badges.push(`<span class="badge epss">EPSS ${formatPercent(dependency.securitySignals.maxEpss.epss)}</span>`);
+      badges.push(
+        `<span class="badge epss">EPSS ${formatPercent(dependency.securitySignals.maxEpss.epss)}</span>`
+      );
     }
     if (dependency.transitiveVulnerabilityCount) {
-      badges.push(`<span class="badge transitive">${escapeHtml(dependency.transitiveMaxSeverity || 'transitive')} ${formatNumber(dependency.transitiveVulnerabilityCount)}</span>`);
+      badges.push(
+        `<span class="badge transitive">${escapeHtml(dependency.transitiveMaxSeverity || 'transitive')} ${formatNumber(dependency.transitiveVulnerabilityCount)}</span>`
+      );
     }
     if (dependency.auditStatus === 'unknown') {
       badges.push('<span class="badge unknown">not checked</span>');
@@ -989,7 +1209,10 @@
   }
 
   function hasOsv(dependency) {
-    return Boolean((dependency.osvVulnerabilities || []).length || (dependency.transitiveOsvVulnerabilities || []).length);
+    return Boolean(
+      (dependency.osvVulnerabilities || []).length ||
+        (dependency.transitiveOsvVulnerabilities || []).length
+    );
   }
 
   function hasKev(dependency) {
@@ -1042,7 +1265,9 @@
       facts.push(renderFact('Path', escapeHtml(detail.dependencyPath)));
     }
     if (detail.parentName) {
-      facts.push(renderFact('Required by', escapeHtml(`${detail.parentName}@${detail.parentVersion || '-'}`)));
+      facts.push(
+        renderFact('Required by', escapeHtml(`${detail.parentName}@${detail.parentVersion || '-'}`))
+      );
     }
     if (detail.currentVersion) {
       facts.push(renderFact('Requested range', escapeHtml(detail.currentVersion)));
@@ -1161,16 +1386,21 @@
   function canUpdateDependency(dependency) {
     return Boolean(
       dependency?.name &&
-      dependency.latestVersion &&
-      !dependency.parentName &&
-      !dependency.dependencyDepth
+        dependency.latestVersion &&
+        !dependency.parentName &&
+        !dependency.dependencyDepth
     );
   }
 
   function renderUpdateStatus() {
     const result = state.updateResult;
     if (!result) return '';
-    const labels = { running: 'Updating', succeeded: 'Command succeeded', failed: 'Update failed', unknown: 'Result unconfirmed' };
+    const labels = {
+      running: 'Updating',
+      succeeded: 'Command succeeded',
+      failed: 'Update failed',
+      unknown: 'Result unconfirmed'
+    };
     const status = Object.hasOwn(labels, result.status) ? result.status : 'unknown';
     const versionText = (value) => {
       if (!value) {
@@ -1198,7 +1428,9 @@
 
   function getUpdateRowClass(dependency) {
     const type = dependency.updateType;
-    return type && type !== 'current' && type !== 'unknown' ? `updateRow ${escapeAttr(type)}Update` : '';
+    return type && type !== 'current' && type !== 'unknown'
+      ? `updateRow ${escapeAttr(type)}Update`
+      : '';
   }
 
   function formatNumber(value) {
@@ -1231,7 +1463,16 @@
     const transitiveVulnerabilities = detail.transitiveVulnerabilities || [];
     const transitiveOsvVulnerabilities = detail.transitiveOsvVulnerabilities || [];
     const securitySignals = detail.securitySignals || {};
-    if (!detail.deprecated && !vulnerabilities.length && !osvVulnerabilities.length && !transitiveVulnerabilities.length && !transitiveOsvVulnerabilities.length && detail.auditStatus !== 'unknown' && detail.osvStatus !== 'error' && detail.transitiveOsvStatus !== 'error') {
+    if (
+      !detail.deprecated &&
+      !vulnerabilities.length &&
+      !osvVulnerabilities.length &&
+      !transitiveVulnerabilities.length &&
+      !transitiveOsvVulnerabilities.length &&
+      detail.auditStatus !== 'unknown' &&
+      detail.osvStatus !== 'error' &&
+      detail.transitiveOsvStatus !== 'error'
+    ) {
       return '<section class="sideSection security okPanel"><h2>Security</h2><p>No deprecation or known vulnerability signals found for the resolved version.</p></section>';
     }
 
@@ -1243,7 +1484,12 @@
       renderAdvisoryGroup('npm audit advisories', vulnerabilities, 'npm'),
       renderAdvisoryGroup('OSV vulnerabilities', osvVulnerabilities, 'osv'),
       renderAdvisoryGroup('Transitive vulnerabilities', transitiveVulnerabilities, 'transitiveNpm'),
-      renderAdvisoryGroup('Transitive OSV vulnerabilities', transitiveOsvVulnerabilities, 'osv', true)
+      renderAdvisoryGroup(
+        'Transitive OSV vulnerabilities',
+        transitiveOsvVulnerabilities,
+        'osv',
+        true
+      )
     ].join('');
 
     return `
@@ -1266,7 +1512,11 @@
     if (detail.auditStatus !== 'unknown') {
       return '';
     }
-    const message = detail.auditError || detail.osvError || detail.transitiveOsvError || 'A resolved version was not available. Add or update package-lock.json for more accurate audit results.';
+    const message =
+      detail.auditError ||
+      detail.osvError ||
+      detail.transitiveOsvError ||
+      'A resolved version was not available. Add or update package-lock.json for more accurate audit results.';
     return `<div class="notice unknownNotice"><strong>Vulnerabilities not checked</strong><p>${escapeHtml(message)}</p></div>`;
   }
 
@@ -1321,7 +1571,9 @@
     if (!epss.length) {
       return '';
     }
-    const percentile = Number.isFinite(epss[0].percentile) ? ` (${Math.round(epss[0].percentile * 100)}th percentile)` : '';
+    const percentile = Number.isFinite(epss[0].percentile)
+      ? ` (${Math.round(epss[0].percentile * 100)}th percentile)`
+      : '';
     return `<p>Highest EPSS: <strong>${formatPercent(epss[0].epss)}</strong>${percentile}</p>`;
   }
 
@@ -1344,7 +1596,9 @@
       entry.exploitation && `exploitation: ${entry.exploitation}`,
       entry.automatable && `automatable: ${entry.automatable}`,
       entry.technicalImpact && `technical impact: ${entry.technicalImpact}`
-    ].filter(Boolean).join(' · ');
+    ]
+      .filter(Boolean)
+      .join(' · ');
     const version = entry.version ? ` · SSVC ${entry.version}` : '';
     return `<p class="signalDetail">${escapeHtml(entry.cve)}: ${escapeHtml(details || 'decision points available')}${escapeHtml(version)}</p>`;
   }
@@ -1353,7 +1607,9 @@
     if (!advisories.length) {
       return '';
     }
-    const articles = advisories.map((advisory) => renderAdvisory(advisory, kind, transitive)).join('');
+    const articles = advisories
+      .map((advisory) => renderAdvisory(advisory, kind, transitive))
+      .join('');
     return `
       <div class="advisories">
         <h3>${escapeHtml(title)}</h3>
@@ -1431,4 +1687,4 @@
   }
 
   vscode.postMessage({ type: 'ready' });
-}());
+})();

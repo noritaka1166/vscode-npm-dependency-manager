@@ -121,3 +121,5 @@ Pull requests and pushes to `main` run syntax checks, unit tests and a VS Code d
 Use Node.js 24 and run `npm ci --ignore-scripts`, `npm run check`, `npm test`, `npm run test:integration` and `npm run package`. The integration test downloads VS Code Stable unless `VSCODE_EXECUTABLE_PATH` points to an installed executable. On headless Linux use `xvfb-run -a npm run test:integration`.
 
 Pushing a stable tag matching the version in `package.json` (for example, `v0.0.10`) reruns CI and creates a GitHub Release with the checked VSIX. Marketplace publishing remains manual.
+
+Run `npm run check:biome` for the same JavaScript, CSS and JSON checks as CI. Use `npm run format` to format, `npm run lint` to lint, or `npm run fix:biome` to format and apply safe fixes.
