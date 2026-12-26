@@ -12,7 +12,7 @@ function createModel(files) {
   const vscode = {
     TreeItem: class {},
     EventEmitter: class { event() {} fire() {} dispose() {} },
-    Uri: { file: (fsPath) => ({ fsPath }) },
+    Uri: { file: (fsPath) => ({ fsPath: fsPath.replaceAll("\\", "/") }) },
     FileType: { File: 1 },
     workspace: {
       asRelativePath: (value) => value,

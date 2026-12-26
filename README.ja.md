@@ -1,5 +1,7 @@
 # npm-dependency-manager
 
+[![CI](https://github.com/noritaka1166/vscode-npm-dependency-manager/actions/workflows/ci.yml/badge.svg)](https://github.com/noritaka1166/vscode-npm-dependency-manager/actions/workflows/ci.yml)
+
 [English](README.md)
 
 npm-dependency-manager は、VS Code の中で npm dependencies を確認するための拡張機能です。ワークスペース内の `package.json` を見つけ、選択した `package.json` のパッケージ一覧をサイドバーに表示し、エディタ側のダッシュボードで更新候補、package-lock 情報、README、ダウンロード数、セキュリティ関連の情報を確認できます。
@@ -111,3 +113,11 @@ account、API key、sign-in は不要です。これらのサービスに、ワ�
 - EPSS / KEV signals は、advisory に CVE identifier が含まれている場合のみ表示されます。
 - SSVC では、CISA が公開している CVE ごとの意思決定要素（exploitation、automatable、technical impact）を表示します。組織固有の状況が必要な `Track`、`Attend`、`Act` などの対応判断を拡張機能が自動で決定することはありません。
 - README rendering は一般的な npm / GitHub Markdown を想定していますが、特殊な HTML や repository asset layout は npmjs.com と完全に同じ表示にならない場合があります。
+
+## CI とリリース
+
+プルリクエストと `main` へのプッシュで、Linux・macOS・Windows の構文チェック、単体テスト、VS Code のダッシュボード起動テストを実行します。Linux で VSIX を作成して内容を検査します。開発用を含む依存の監査に加え、プルリクエストでは依存の変更も確認します。
+
+ローカルでは Node.js 24 を使い、`npm ci --ignore-scripts`、`npm run check`、`npm test`、`npm run test:integration`、`npm run package` の順に実行します。統合テストは `VSCODE_EXECUTABLE_PATH` に実行ファイルを指定しない場合、VS Code 安定版をダウンロードします。画面のない Linux では `xvfb-run -a npm run test:integration` を使います。
+
+`package.json` のバージョンと一致する安定版タグ（例 `v0.0.10`）をプッシュすると、CI を再実行し、検証済み VSIX を添付した GitHub Release を作成します。Marketplace への公開は手動です。

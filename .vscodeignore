@@ -15,3 +15,9 @@ node_modules/**/*.map
 node_modules/dompurify/**
 !node_modules/dompurify/dist/purify.min.js
 test/**
+
+.github/**
+.vscode-test/**
+scripts/**
+.nvmrc
+dist/**

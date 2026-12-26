@@ -1,5 +1,7 @@
 # npm-dependency-manager
 
+[![CI](https://github.com/noritaka1166/vscode-npm-dependency-manager/actions/workflows/ci.yml/badge.svg)](https://github.com/noritaka1166/vscode-npm-dependency-manager/actions/workflows/ci.yml)
+
 [日本語](README.ja.md)
 
 npm-dependency-manager helps you inspect npm dependencies without leaving VS Code. It finds `package.json` files in the current workspace, shows the selected package list in the activity bar, and opens a richer dashboard in the editor for updates, lockfile data, README content, downloads, and security signals.
@@ -111,3 +113,11 @@ No account, API key, or sign-in is required. The extension does not send your wo
 - EPSS and KEV signals are shown only for advisories that expose CVE identifiers.
 - SSVC displays CISA's available decision points—exploitation, automatable, and technical impact—for each CVE. It does not create an organization-specific SSVC response decision such as Track, Attend, or Act.
 - README rendering supports common npm/GitHub Markdown, but unusual HTML or repository asset layouts may not render exactly like npmjs.com.
+
+## CI and releases
+
+Pull requests and pushes to `main` run syntax checks, unit tests and a VS Code dashboard smoke test on Linux, macOS and Windows. Linux also packages and checks the VSIX. CI audits development and runtime dependencies. Pull requests additionally check dependency changes.
+
+Use Node.js 24 and run `npm ci --ignore-scripts`, `npm run check`, `npm test`, `npm run test:integration` and `npm run package`. The integration test downloads VS Code Stable unless `VSCODE_EXECUTABLE_PATH` points to an installed executable. On headless Linux use `xvfb-run -a npm run test:integration`.
+
+Pushing a stable tag matching the version in `package.json` (for example, `v0.0.10`) reruns CI and creates a GitHub Release with the checked VSIX. Marketplace publishing remains manual.
