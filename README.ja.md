@@ -31,9 +31,16 @@ npm-dependency-manager は、VS Code の中で npm dependencies を確認する�
 
 ツリーを展開すると、間接依存の経路もコピーできます。通常の semver 指定では npm の URL、Markdown リンク、検出したパッケージマネージャーのインストールコマンドも選べます。コマンドは実行されません。形式を選んだときだけクリップボードに書き込みます。
 
+## キャッシュ・オフライン・自動更新
+
+- 起動時は前回のプロジェクトを開き、最新情報の取得中に前回のバージョン・説明・ライセンスを表示します。「前回」の付いたバージョンにカーソルを合わせると取得日時が分かります。VS Code のワークスペースごとに最大2,000件を保存し、30日以内の結果を使います。前回の脆弱性警告は参考情報です。キャッシュだけで更新は実行できません。
+- **オフラインに切り替え** で外部照会を止め、一覧・ローカルの詳細・エクスポートを使えます。**オンラインに戻す** と再照会します。設定はワークスペースごとに保持します。オンラインで通信に失敗した場合も、一致する前回値を表示します。
+- `package.json` を保存すると、追加・変更された依存だけを再取得し、削除された行を取り除きます。ロックファイルの変更も検出し、npm の依存グラフが変わった場合はセキュリティを再検査します。全件を取得し直すには **再読み込み** を押します。
+- **すべてのプロジェクト** で同じパッケージの解決済みバージョンが異なると警告します。解決済みの値を比較できないときは、指定範囲の違いを区別して表示します。
+
 ## 読み込みに時間がかかる場合
 
-一覧には、まず `package.json` と `package-lock.json` の情報が表示され、その後に最新版と脆弱性の確認結果が反映されます。**Stop loading** で通信を中断し、取得済みの情報を確認できます。**not checked** は未確認を意味します。確認をやり直すには **Refresh** を押してください。詳細画面の読み込み中も **Back to dependencies** で一覧に戻れます。
+一覧には、まず `package.json` とロックファイル の情報が表示され、その後に最新版と脆弱性の確認結果が反映されます。**Stop loading** で通信を中断し、取得済みの情報を確認できます。**not checked** は未確認を意味します。確認をやり直すには **Refresh** を押してください。詳細画面の読み込み中も **Back to dependencies** で一覧に戻れます。
 
 ## 機能
 
@@ -47,7 +54,7 @@ npm-dependency-manager は、VS Code の中で npm dependencies を確認する�
 - `dependencies`、`devDependencies`、脆弱性あり、deprecated、audit 未確認、問題なし、更新候補でフィルタできます。
 - 検索語とフィルタ条件をワークスペースごとに保存します。
 - dependency list に license を表示し、検出された license でフィルタできます。
-- package.json の指定バージョン、package-lock の resolved version、最新バージョン、公開日を比較できます。
+- package.json の指定バージョン、ロックファイルの解決済みバージョン、最新バージョン、公開日を比較できます。
 - dependency table のカラム表示/非表示とカラム幅を調整でき、設定は保持されます。
 - major / minor / patch の更新候補を見やすく表示します。
 - 一覧または詳細画面から「指定範囲内の最新版」「registry の latest バージョン」「任意の公開バージョン（プレリリース・旧版を含む）」を選び、コマンドを確認して更新できます。
@@ -84,7 +91,7 @@ npm registry が README filename や placeholder text しか公開していな�
 最新の package・security 情報を表示するために、上記の公開サービスだけにリクエストを送信します。利用する機能によって、次の情報が含まれる場合があります。
 
 - npm registry と npm downloads API には、package name を送信します。
-- npm audit と OSV vulnerability API には、選択中の project の `package.json` と `package-lock.json` にある package name と resolved version を送信します。direct dependency と transitive dependency の両方が対象になる場合があります。
+- npm audit と OSV vulnerability API には、選択中のプロジェクトの `package.json` と対応ロックファイル にある package name と resolved version を送信します。direct dependency と transitive dependency の両方が対象になる場合があります。
 - vulnerability service が返す CVE identifier を FIRST EPSS API に送信し、CISA の公開 KEV catalog と、SSVC の意思決定要素を得るための CISA 公開 Vulnrichment dataset（GitHub）を取得します。
 - npm registry に有用な README がない場合、`raw.githubusercontent.com` にある公開 repository の README を取得します。
 
@@ -116,7 +123,7 @@ account、API key、sign-in は不要です。これらのサービスに、ワ�
 
 インストールのログはタスクのターミナルに表示されます。終了後は、成功・失敗・結果未確認（終了コードのない中断など）と更新前後の情報をダッシュボードに表示し、元のプロジェクトのファイルを読み直して依存・セキュリティ情報を再取得します。結果は拡張機能の実行セッション中、プロジェクトごとに保持します。同時に実行できる更新は1件です。
 
-対象は semver のバージョン範囲で指定された registry の依存です。`package.json` は先に保存してください。file・Git・workspace・alias 指定は対象外です。指定範囲内の更新も互換性を保証するものではなく、保存されるバージョン範囲はパッケージマネージャーに従います。解決済みバージョンは `package-lock.json` から取得します。他の lockfile や lockfile がない場合は、`package.json` の指定値と「解決済みバージョンは取得不可」を表示します。更新コマンドの成功と、情報の再取得失敗は分けて表示します。
+対象は semver のバージョン範囲で指定された registry の依存です。`package.json` は先に保存してください。file・Git・workspace・alias 指定は対象外です。指定範囲内の更新も互換性を保証するものではなく、保存されるバージョン範囲はパッケージマネージャーに従います。ロックファイルでバージョンを特定できない場合は、`package.json` の指定値と「解決済みバージョンは取得不可」を表示します。更新コマンドの成功と、情報の再取得失敗は分けて表示します。
 
 ## コマンド
 
@@ -129,9 +136,8 @@ account、API key、sign-in は不要です。これらのサービスに、ワ�
 
 ## 既知の制限
 
-- npm audit / OSV checks には resolved package version が必要です。`Vulnerabilities not checked` と表示される場合は、`package-lock.json` を追加または更新してください。
-- lockfile の個別パッケージ解析、resolved version、dependency tree context は現在 `package-lock.json` に対応しています。pnpm / Yarn / Bun の lockfile は検出と更新コマンドの切り替えに対応しています。
-- SBOM の dependency graph 出力は現在 `package-lock.json` の解析に対応しています。lockfile がない場合は、`package.json` の直接依存を未解決 component として出力します。
+- npm audit と OSV には解決済みバージョンが必要です。レジストリの直接依存は `package-lock.json`、`pnpm-lock.yaml`、`yarn.lock`（Classic・Berry）、テキスト形式の `bun.lock` に対応しています。バイナリ形式の `bun.lockb` はマネージャーの判定のみです。リンクや該当する項目がない依存は未解決になります。
+- SBOM は上記形式の直接依存を出力します。間接依存を含むグラフの出力には `package-lock.json` が必要です。
 - transitive vulnerability の関連付けは、`package-lock.json` に記録されている dependency graph に依存します。
 - EPSS / KEV signals は、advisory に CVE identifier が含まれている場合のみ表示されます。
 - SSVC では、CISA が公開している CVE ごとの意思決定要素（exploitation、automatable、technical impact）を表示します。組織固有の状況が必要な `Track`、`Attend`、`Act` などの対応判断を拡張機能が自動で決定することはありません。

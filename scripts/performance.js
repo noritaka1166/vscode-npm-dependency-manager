@@ -107,6 +107,7 @@ async function main() {
         getState: () => ({}),
         setState() {},
         postMessage(message) {
+          if (message.type === 'setOffline') window.offlineRequest = message.enabled;
           if (message.type === 'runBatch') window.batch = message.indices;
         }
       });
@@ -128,6 +129,52 @@ async function main() {
     await page.setViewportSize({ width: 600, height: 900 });
     await page.waitForSelector('.packageCard [data-batch-index]');
     assert.equal(await page.locator('.packageCard [data-batch-index]:checked').count(), 111);
+    await page.click('#offlineButton');
+    assert.equal(await page.evaluate(() => window.offlineRequest), true);
+    await page.evaluate(() => {
+      const row = {
+        name: 'example',
+        type: 'dependencies',
+        currentVersion: '^1',
+        resolvedVersion: '1.0.0',
+        previousVersion: '2.0.0',
+        cachedAt: Date.now(),
+        auditStatus: 'unknown',
+        lockStatus: 'locked',
+        projectLabel: 'a/package.json',
+        versionDifference: '1.0.0, 1.1.0'
+      };
+      const send = (data) =>
+        window.dispatchEvent(new MessageEvent('message', { origin: location.origin, data }));
+      send({
+        type: 'state',
+        dependencies: [row],
+        offline: true,
+        searchQuery: '',
+        differenceCount: 1
+      });
+    });
+    assert.match(await page.locator('.packageCard').innerText(), /previous/);
+    assert.equal(await page.locator('.packageCard .versionWarning').count(), 1);
+    assert.equal(await page.locator('[data-update-package]').count(), 0);
+    await page.evaluate(() =>
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: location.origin,
+          data: {
+            type: 'detail',
+            detail: {
+              name: 'example',
+              localOnly: true,
+              lockInfo: {},
+              auditStatus: 'unknown',
+              packageManager: { id: 'pnpm' }
+            }
+          }
+        })
+      )
+    );
+    assert.equal(await page.locator('#refreshPackageButton').isDisabled(), true);
     assert.deepEqual(errors, []);
     const report = [
       '## Dashboard performance (500 packages, 11 columns)',

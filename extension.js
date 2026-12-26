@@ -1,4 +1,5 @@
 const {
+  scopedLock,
   ALL_PROJECTS,
   mapLimited,
   projectLock,
@@ -6,7 +7,9 @@ const {
 } = require('./lib/workspace');
 const { configureL10n, t } = require('./lib/l10n');
 const vscode = require('vscode');
-const { randomBytes } = require('node:crypto');
+const { DashboardCache, markVersionDifferences } = require('./lib/dashboard-cache');
+const { parseLock, matchesMember, directVersion } = require('./lib/project-lock');
+const { createHash, randomBytes } = require('node:crypto');
 const timers = require('node:timers');
 const path = require('node:path');
 const MarkdownIt = require('markdown-it');
@@ -51,6 +54,7 @@ function activate(context) {
     output.appendLine(`${new Date().toISOString()} ${line}`)
   );
   const panel = new DashboardPanel(context, model);
+  watchProjectFiles(context, model, panel);
   const tree = new DependenciesTreeProvider(model);
   const treeView = vscode.window.createTreeView(VIEW_ID, { treeDataProvider: tree });
 
@@ -145,15 +149,66 @@ async function openExternalUrl(value) {
   await vscode.env.openExternal(vscode.Uri.parse(url));
 }
 
+function watchProjectFiles(context, model, panel) {
+  const watcher = vscode.workspace.createFileSystemWatcher(
+    '**/{package.json,package-lock.json,pnpm-lock.yaml,yarn.lock,bun.lock,bun.lockb}'
+  );
+  let timer;
+  const reload = () => {
+    if (panel.updater.busy) {
+      timer = timers.setTimeout(reload, 500);
+      return;
+    }
+    model.refreshChanged().catch((error) => {
+      if (!isCancellation(error)) vscode.window.showErrorMessage(getErrorMessage(error));
+    });
+  };
+  const schedule = (uri) => {
+    const folder = vscode.workspace.getWorkspaceFolder(uri);
+    const relative = folder ? path.relative(folder.uri.fsPath, uri.fsPath) : uri.fsPath;
+    if (
+      relative
+        .split(path.sep)
+        .some((part) => ['node_modules', '.git', 'dist', 'out', 'build'].includes(part))
+    )
+      return;
+    timers.clearTimeout(timer);
+    timer = timers.setTimeout(reload, 350);
+  };
+  context.subscriptions.push(
+    watcher,
+    watcher.onDidCreate(schedule),
+    watcher.onDidChange(schedule),
+    watcher.onDidDelete(schedule),
+    { dispose: () => timers.clearTimeout(timer) }
+  );
+}
+
+function dependencyKey(row) {
+  return JSON.stringify([
+    row.projectPath,
+    row.type,
+    row.name,
+    row.currentVersion,
+    row.resolvedVersion,
+    row.lockPath
+  ]);
+}
+
 class NpmWorkspaceModel {
   constructor(context, log) {
     this.log = log;
-    this.previousVersions = new Map();
+    this.offline = context?.workspaceState.get('npm.offline') === true;
+    this.dashboardCache = new DashboardCache(
+      context?.workspaceState,
+      () => this.selectedPackageJson
+    );
+    this.differenceCount = 0;
     this.context = context;
     const filters = normalizeFilterState(context?.workspaceState.get(FILTER_STATE_KEY));
     this.projects = [];
     this.packageFiles = [];
-    this.selectedPackageJson = undefined;
+    this.selectedPackageJson = context?.workspaceState.get('npm.selectedProject');
     this.packageJson = undefined;
     this.filter = filters.filter;
     this.riskFilter = filters.riskFilter;
@@ -181,8 +236,36 @@ class NpmWorkspaceModel {
     this.onDidChange = this.emitter.event;
   }
 
-  async refresh() {
+  async setOffline(enabled) {
+    if (this.offline === enabled) return;
+    this.offline = enabled;
+    this.clearCaches();
+    const saved = this.context.workspaceState.update('npm.offline', enabled);
+    await Promise.all([saved, this.loadDependencies()]);
+  }
+
+  async refreshChanged() {
+    const reuse =
+      !this.isLoading && !this.offline && !this.loadingStopped
+        ? {
+            selection: this.selectedPackageJson,
+            rows: new Map(
+              this.allDependencies
+                .filter((row) => row.latestVersion && !row.registryError)
+                .map((row) => [dependencyKey(row), row])
+            ),
+            locks: new Map(
+              this.projects.map((project) => [project.packageJsonPath, project.lockInfo.signature])
+            )
+          }
+        : undefined;
+    this.clearCaches();
+    await this.refresh(reuse);
+  }
+
+  async refresh(reuse) {
     const network = this.network;
+    this.differenceCount = 0;
     this.loadingStopped = false;
     this.isLoading = true;
     this.message = t('Finding package.json files...');
@@ -221,7 +304,7 @@ class NpmWorkspaceModel {
       this.selectedPackageJson = this.packageFiles[0].path;
     }
 
-    await this.loadDependencies();
+    await this.loadDependencies(reuse?.selection === this.selectedPackageJson ? reuse : undefined);
   }
 
   async refreshFromNetwork() {
@@ -308,6 +391,7 @@ class NpmWorkspaceModel {
     network.throwIfCancelled();
     refreshed.batchEligible = canBatchUpdate(refreshed);
     this.allDependencies[index] = refreshed;
+    this.dashboardCache.save([refreshed]).catch((error) => reportOptionalFailure('Cache', error));
     this.applyDependencyView(false);
     this.emit('detailRefresh');
     return refreshed;
@@ -329,7 +413,10 @@ class NpmWorkspaceModel {
       throw new Error(t('The selected project changed. Choose the dependency again.'));
     this.clearCaches();
     this.selectedPackageJson = path;
-    await this.loadDependencies();
+    await Promise.all([
+      this.context.workspaceState.update('npm.selectedProject', path),
+      this.loadDependencies()
+    ]);
   }
 
   async setFilter(filter) {
@@ -382,7 +469,7 @@ class NpmWorkspaceModel {
     });
   }
 
-  async loadDependencies() {
+  async loadDependencies(reuse) {
     if (!this.selectedPackageJson) {
       await this.refresh();
       return;
@@ -395,6 +482,7 @@ class NpmWorkspaceModel {
     const security = this.security;
     this.loadingStopped = false;
     this.isLoading = true;
+    this.differenceCount = 0;
     this.projects = [];
     this.packageJson = undefined;
     this.allDependencies = [];
@@ -458,6 +546,21 @@ class NpmWorkspaceModel {
           });
         }
       );
+      this.differenceCount = markVersionDifferences(this.allDependencies);
+      if (this.offline) {
+        this.allDependencies = this.allDependencies.map((entry) =>
+          this.dashboardCache.preview(entry)
+        );
+        this.isLoading = false;
+        this.message = '';
+        this.applyDependencyView();
+        return;
+      }
+      const previous = this.allDependencies.map((entry) => reuse?.rows.get(dependencyKey(entry)));
+      const keepChecks = previous.map(
+        (old, i) =>
+          Boolean(old) && reuse.locks.get(old.projectPath || packageJsonPath) === locks[i].signature
+      );
       const progress = { completed: 0, at: Date.now() };
       this.registryProgress = progress;
       // Security checks use the lockfile, so they can start before the registry replies.
@@ -470,7 +573,11 @@ class NpmWorkspaceModel {
       }));
       let waiting = ['npm audit', 'OSV'];
       let refreshTimer;
-      const snapshot = () => packages.map((entry, index) => ({ ...entry, ...checks[index] }));
+      const snapshot = () =>
+        packages.map((entry, index) => {
+          const row = entry.latestVersion ? entry : this.dashboardCache.preview(entry);
+          return keepChecks[index] ? row : { ...row, ...checks[index] };
+        });
       const publish = () => {
         refreshTimer = undefined;
         if (loadId !== this.loadId) return;
@@ -494,6 +601,34 @@ class NpmWorkspaceModel {
             const lockInfo = locks[index];
             network.throwIfCancelled();
             try {
+              if (previous[index]) {
+                const old = previous[index];
+                if (keepChecks[index])
+                  return {
+                    ...old,
+                    ...entry,
+                    auditStatus: old.auditStatus,
+                    updateType: old.updateType,
+                    versionDifference: entry.versionDifference,
+                    differentDeclarations: entry.differentDeclarations
+                  };
+                return {
+                  ...entry,
+                  latestVersion: old.latestVersion,
+                  description: old.description,
+                  license: old.license,
+                  resolvedPublishedAt: old.resolvedPublishedAt,
+                  latestPublishedAt: old.latestPublishedAt,
+                  status: old.status,
+                  updateType: old.updateType,
+                  updateLabel: old.updateLabel,
+                  deprecated: old.deprecated,
+                  deprecatedMessage: old.deprecatedMessage,
+                  referenceVersion: old.referenceVersion,
+                  npmUrl: old.npmUrl,
+                  batchEligible: old.batchEligible
+                };
+              }
               const enriched = await this.enrichDependency(
                 entry,
                 resolveLockDependency('', entry.name, lockInfo),
@@ -502,27 +637,7 @@ class NpmWorkspaceModel {
                 requests
               );
               enriched.batchEligible = canBatchUpdate(enriched);
-              if (enriched.latestVersion) {
-                this.previousVersions.delete(entry.name);
-                this.previousVersions.set(entry.name, enriched.latestVersion);
-                if (this.previousVersions.size > 2000)
-                  this.previousVersions.delete(this.previousVersions.keys().next().value);
-              }
               return enriched;
-            } catch (error) {
-              const previousVersion = this.previousVersions.get(entry.name);
-              if (
-                !previousVersion ||
-                isCancellation(error) ||
-                (error.status >= 400 && error.status < 500)
-              )
-                throw error;
-              return {
-                ...entry,
-                previousVersion,
-                registryError: getErrorMessage(error),
-                status: 'unknown'
-              };
             } finally {
               progress.completed++;
               progress.at = Date.now();
@@ -535,10 +650,21 @@ class NpmWorkspaceModel {
           }),
           mapLimited(batches, 3, async ({ lockInfo, start, end }) => {
             network.throwIfCancelled();
-            if (start === end) return;
+            const changed = checks.slice(start, end).filter((_, i) => !keepChecks[start + i]);
+            if (!changed.length) return;
+            const partial = changed.length < end - start;
+            const auditLock = lockInfo.directOnly
+              ? { ...lockInfo, exists: false }
+              : partial
+                ? scopedLock(lockInfo, lockInfo.workspacePath, {
+                    dependencies: Object.fromEntries(
+                      changed.map((row) => [row.name, row.resolvedVersion])
+                    )
+                  })
+                : lockInfo;
             await security.enrichDependencies(
-              checks.slice(start, end),
-              lockInfo,
+              changed,
+              auditLock,
               batches.length === 1 ? schedule : undefined
             );
           }).then(() => schedule([]))
@@ -548,6 +674,9 @@ class NpmWorkspaceModel {
       }
       if (loadId !== this.loadId) return;
       this.allDependencies = snapshot();
+      this.dashboardCache
+        .save(this.allDependencies.filter((_, i) => !previous[i]))
+        .catch((error) => reportOptionalFailure('Cache', error));
       this.isLoading = false;
       this.message = '';
       this.applyDependencyView(false);
@@ -670,6 +799,20 @@ class NpmWorkspaceModel {
     const lockPackage = dependency?.lockStatus
       ? dependency
       : resolveLockDependency('', name, this.lockInfo);
+    if (this.offline || dependency?.registryError) {
+      return {
+        ...dependency,
+        name,
+        localOnly: true,
+        latestVersion: '',
+        auditStatus: dependency?.auditStatus || 'unknown',
+        packageManager: this.packageManager,
+        lockInfo: getDetailLockInfo(this.lockInfo, this.packageManager),
+        npmUrl: `https://www.npmjs.com/package/${name}`,
+        readmeHtml: '',
+        weeklyDownloads: null
+      };
+    }
     const detailData = await this.loadDetailData(name, dependency, lockPackage);
     network.throwIfCancelled();
 
@@ -829,6 +972,22 @@ class NpmWorkspaceModel {
   }
 
   async getPackageDependencies(dependency) {
+    if (this.offline || dependency.registryError) {
+      const parent = this.lockInfo.paths.get(dependency.lockPath);
+      return Object.entries(parent?.dependencies || {}).map(([name, currentVersion]) => {
+        const lock = resolveLockDependency(dependency.lockPath, name, this.lockInfo);
+        return this.dashboardCache.preview({
+          name,
+          currentVersion,
+          parentName: dependency.name,
+          type: 'dependencies',
+          resolvedVersion: lock?.version || '',
+          ...getLockPackageDetailFields(lock, this.lockInfo),
+          auditStatus: 'unknown',
+          updateType: 'unknown'
+        });
+      });
+    }
     const network = this.network;
     const security = this.security;
     const lockInfo = this.lockInfo;
@@ -926,6 +1085,8 @@ class NpmWorkspaceModel {
     return {
       type: 'state',
       allProjects: this.allProjects,
+      offline: this.offline,
+      differenceCount: this.differenceCount,
       projectCount: this.packageFiles.length,
       packageFiles:
         this.packageFiles.length > 1
@@ -1113,7 +1274,11 @@ class DependencyTreeItem extends vscode.TreeItem {
       dependencyDepth: ancestry.length
     };
     this.ancestry = ancestry;
-    this.description = [dependency.projectLabel, getTreeDescription(this.dependency, ancestry)]
+    this.description = [
+      dependency.versionDifference ? '⚠' : '',
+      dependency.projectLabel,
+      getTreeDescription(this.dependency, ancestry)
+    ]
       .filter(Boolean)
       .join(' · ');
     this.tooltip = getTreeTooltip(this.dependency, ancestry);
@@ -1146,7 +1311,7 @@ class DashboardPanel {
         getContext: (name, packageJsonPath, cache) =>
           model.getUpdateContext(name, packageJsonPath, cache),
         getRegistry: (name) => model.getRegistryPackage(name),
-        refresh: () => model.refreshFromNetwork()
+        refresh: () => model.refreshChanged()
       },
       () => this.post({ type: 'updateState', ...this.updater.getState(model.selectedPackageJson) })
     );
@@ -1183,6 +1348,10 @@ class DashboardPanel {
     this.panel.webview.onDidReceiveMessage(async (message) => {
       try {
         switch (message.type) {
+          case 'setOffline':
+            if (!this.updater.busy && typeof message.enabled === 'boolean')
+              await this.model.setOffline(message.enabled);
+            break;
           case 'checkLoad':
             if (this.detailRequest) {
               this.post(this.detailRequest.message);
@@ -1242,6 +1411,7 @@ class DashboardPanel {
             await this.exportCsv();
             break;
           case 'refreshPackage':
+            if (this.model.offline) break;
             await this.showPackage(message.name, undefined, true);
             break;
           case 'copyPackageInfo':
@@ -1265,6 +1435,7 @@ class DashboardPanel {
             const model = this.model;
             const indices = message.indices;
             if (
+              model.offline ||
               model.isLoading ||
               model.viewRevision !== message.viewRevision ||
               message.packageJsonPath !== model.selectedPackageJson ||
@@ -1291,6 +1462,7 @@ class DashboardPanel {
           }
           case 'runUpdate':
             if (
+              this.model.offline ||
               this.model.allProjects ||
               message.packageJsonPath !== this.model.selectedPackageJson
             ) {
@@ -1562,49 +1734,83 @@ async function readPackageJson(fsPath) {
 }
 
 async function readProjectLock(packageJsonPath, packageJson, files, cache = new Map()) {
-  const local = await readLockInfo(packageJsonPath, packageJson, cache);
-  if (local.exists || local.error || local.packageManager.id !== 'npm') return local;
   const directory = path.dirname(packageJsonPath);
+  const local = await readLockInfo(directory, packageJson, cache);
+  if (local.exists || local.error) return local;
   const parents = files
     .filter((file) =>
       path.resolve(directory).startsWith(path.resolve(path.dirname(file.path)) + path.sep)
     )
     .sort((a, b) => b.path.length - a.path.length);
   for (const parent of parents) {
-    const lockPath = path.join(path.dirname(parent.path), 'package-lock.json');
-    const root = await cachedNpmLock(
-      lockPath,
-      detectPackageManager({}, ['package-lock.json']),
-      cache
-    );
-    if (!root.exists) continue;
+    const rootDir = path.dirname(parent.path);
+    const member = path.relative(rootDir, directory).split(path.sep).join('/');
+    if (!cache.has(parent.path))
+      cache.set(
+        parent.path,
+        readPackageJson(parent.path).catch(() => ({}))
+      );
+    const root = await cache.get(parent.path);
+    const shared = await readLockInfo(rootDir, root, cache, member, packageJson);
+    if (!shared.exists) continue;
+    if (
+      local.packageManager.source === 'packageManager' &&
+      local.packageManager.id !== shared.packageManager.id
+    )
+      return local;
+    if (shared.packageManager.id !== 'npm') return shared.memberMatched ? shared : local;
     return projectLock({ lockInfo: local, packageJson, packageJsonPath }, [
-      { lockInfo: root, packageJsonPath: parent.path }
+      { lockInfo: shared, packageJsonPath: parent.path }
     ]);
   }
   return local;
 }
 
-function cachedNpmLock(lockPath, manager, cache) {
-  if (!cache.has(lockPath)) cache.set(lockPath, readNpmPackageLock(lockPath, manager));
-  return cache.get(lockPath);
-}
-
-async function readLockInfo(packageJsonPath, packageJson, cache) {
-  const directory = path.dirname(packageJsonPath);
-  const lockfiles = await findLockfiles(directory);
-  const packageManager = detectPackageManager(packageJson, lockfiles);
-  const fallbackLockfile = PACKAGE_MANAGERS[packageManager.id].lockfiles[0];
-  const lockPath = path.join(directory, packageManager.lockfile || fallbackLockfile);
-
-  if (packageManager.id !== 'npm') {
-    const lockInfo = createMissingLockInfo(lockPath, packageManager);
-    lockInfo.exists = packageManager.hasLockfile;
-    return lockInfo;
+async function readLockInfo(directory, root, cache, member = '.', manifest = root) {
+  if (!cache.has(directory)) cache.set(directory, findLockfiles(directory));
+  const manager = detectPackageManager(root, await cache.get(directory));
+  const lockPath = path.join(
+    directory,
+    manager.lockfile || PACKAGE_MANAGERS[manager.id].lockfiles[0]
+  );
+  const info = createMissingLockInfo(lockPath, manager);
+  if (!manager.hasLockfile) return info;
+  if (manager.id === 'npm') {
+    if (!cache.has(lockPath)) cache.set(lockPath, readNpmPackageLock(lockPath, manager));
+    return cache.get(lockPath);
   }
-
-  if (!packageManager.hasLockfile) return createMissingLockInfo(lockPath, packageManager);
-  return cachedNpmLock(lockPath, packageManager, cache);
+  info.exists = true;
+  info.directOnly = true;
+  if (manager.lockfile === 'bun.lockb') return info;
+  try {
+    if (!cache.has(lockPath))
+      cache.set(
+        lockPath,
+        vscode.workspace.fs
+          .readFile(vscode.Uri.file(lockPath))
+          .then((bytes) => parseLock(manager.id, Buffer.from(bytes).toString('utf8')))
+      );
+    const data = await cache.get(lockPath);
+    info.memberMatched = matchesMember(manager.id, data, member, root);
+    if (!info.memberMatched) return info;
+    info.lockfileVersion = data?.lockfileVersion || data?.get?.('__metadata')?.version || '';
+    for (const { name, currentVersion, type } of collectDependencyEntries(manifest, 'all')) {
+      const version = directVersion(manager.id, data, member, name, currentVersion, type);
+      if (!version) continue;
+      setLockPackage(
+        info.packages,
+        normalizeLockPackage(
+          name,
+          { version, dev: type === 'devDependencies' },
+          `node_modules/${name}`
+        )
+      );
+    }
+    info.packageCount = info.packages.size;
+  } catch (error) {
+    info.error = getErrorMessage(error);
+  }
+  return info;
 }
 
 async function findLockfiles(directory) {
@@ -1638,6 +1844,7 @@ async function readNpmPackageLock(lockPath, packageManager) {
 
   try {
     const bytes = await vscode.workspace.fs.readFile(vscode.Uri.file(lockPath));
+    lockInfo.signature = createHash('sha256').update(bytes).digest('hex');
     const lock = JSON.parse(Buffer.from(bytes).toString('utf8'));
     lockInfo.exists = true;
     lockInfo.lockfileVersion = lock.lockfileVersion || '';

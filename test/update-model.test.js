@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { createRequire } = require('node:module');
 
-function createModel(files) {
+function createModel(files, storage = new Map()) {
   const filename = path.resolve(__dirname, '../extension.js');
   const localRequire = createRequire(filename);
   const documents = [];
@@ -19,13 +19,18 @@ function createModel(files) {
     Uri: { file: (fsPath) => ({ fsPath: fsPath.replaceAll('\\', '/') }) },
     FileType: { File: 1 },
     workspace: {
-      asRelativePath: (value) => value,
+      asRelativePath: (value) => value.fsPath || value,
+      findFiles: async () =>
+        [...files.keys()]
+          .filter((file) => file.endsWith('/package.json'))
+          .map((fsPath) => ({ fsPath })),
       textDocuments: documents,
       fs: {
         async readFile(uri) {
           if (!files.has(uri.fsPath))
             throw Object.assign(new Error('Missing file'), { code: 'FileNotFound' });
-          return Buffer.from(JSON.stringify(files.get(uri.fsPath)));
+          const value = files.get(uri.fsPath);
+          return Buffer.from(typeof value === 'string' ? value : JSON.stringify(value));
         },
         async stat(uri) {
           if (!files.has(uri.fsPath))
@@ -47,7 +52,10 @@ function createModel(files) {
     { filename }
   );
   const model = new sandbox.module.exports.Model({
-    workspaceState: { get: () => undefined, update: async () => {} }
+    workspaceState: {
+      get: (key) => storage.get(key),
+      update: async (key, value) => storage.set(key, structuredClone(value))
+    }
   });
   model.packageFiles = [...files.keys()]
     .filter((value) => value.endsWith('/package.json'))
@@ -642,4 +650,232 @@ test('再読み込みに失敗したら前回のバージョンを参考値と�
   assert.equal(entry.updateType, 'unknown');
   assert(!entry.latestVersion);
   assert.equal(model.registryCache.size, 0);
+});
+
+test('pnpm・Yarn Classic/Berry・Bun で宣言に対応する直接依存だけを解決する', async () => {
+  const variants = [
+    [
+      'pnpm-lock.yaml',
+      `lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      '@org/example':
+        specifier: ^1.0.0
+        version: 1.2.3(react@19.0.0)`
+    ],
+    [
+      'pnpm-lock.yaml',
+      {
+        lockfileVersion: 5.4,
+        specifiers: { '@org/example': '^1.0.0' },
+        dependencies: { '@org/example': '1.2.3_peer@1' }
+      }
+    ],
+    [
+      'yarn.lock',
+      `# yarn lockfile v1
+"@org/example@^1.0.0", "@org/example@~1.2.0":
+  version "1.2.3"
+"@org/example@^2.0.0":
+  version "2.5.0"
+`
+    ],
+    [
+      'yarn.lock',
+      `__metadata:
+  version: 8
+"@org/example@npm:^1.0.0, @org/example@npm:~1.2.0":
+  version: 1.2.3
+  resolution: "@org/example@npm:1.2.3"
+`
+    ],
+    [
+      'bun.lock',
+      `{ // bun lockfile
+ "lockfileVersion": 1,
+ "workspaces":{"":{"dependencies":{"@org/example":"^1.0.0"}}},
+ "packages":{"@org/example":["@org/example@1.2.3","",{},"hash"],},
+ }`
+    ]
+  ];
+  for (const [file, lock] of variants) {
+    const { model } = createModel(
+      new Map([
+        ['/app/package.json', { dependencies: { '@org/example': '^1.0.0', local: 'workspace:*' } }],
+        [`/app/${file}`, lock]
+      ])
+    );
+    model.selectedPackageJson = '/app/package.json';
+    const { osvInputs } = stubRegistryAndSecurity(model);
+    await model.loadDependencies();
+    assert.equal(model.lockInfo.error, '', file);
+    assert.equal(model.findKnownDependency('@org/example').resolvedVersion, '1.2.3', file);
+    assert.equal(model.findKnownDependency('local').resolvedVersion, '');
+    assert.equal(
+      (await model.getUpdateContext('@org/example', model.selectedPackageJson)).resolvedVersion,
+      '1.2.3'
+    );
+    assert.match(model.createDependencyReportCsv(), /1\.2\.3/);
+    assert.equal(osvInputs[0][0].version, '1.2.3');
+  }
+});
+
+test('共有ロックでモノレポのバージョン差を区別し、解消すれば警告が消える', async () => {
+  const files = new Map([
+    ['/r/package.json', { workspaces: ['apps/*'] }],
+    ['/r/apps/a/package.json', { dependencies: { pkg: '^1' } }],
+    ['/r/apps/b/package.json', { dependencies: { pkg: '^1' } }]
+  ]);
+  for (const [file, lock] of [
+    [
+      'pnpm-lock.yaml',
+      {
+        importers: {
+          'apps/a': { dependencies: { pkg: { specifier: '^1', version: '1.0.0' } } },
+          'apps/b': { dependencies: { pkg: { specifier: '^1', version: '1.1.0' } } }
+        }
+      }
+    ],
+    [
+      'bun.lock',
+      {
+        workspaces: {
+          'apps/a': { name: 'a', dependencies: { pkg: '^1' } },
+          'apps/b': { name: 'b', dependencies: { pkg: '^1' } }
+        },
+        packages: { pkg: ['pkg@1.0.0'], 'b/pkg': ['pkg@1.1.0'] }
+      }
+    ]
+  ]) {
+    files.set(`/r/${file}`, lock);
+    const { model } = createModel(files);
+    model.selectedPackageJson = 'workspace:all';
+    stubRegistryAndSecurity(model);
+    await model.loadDependencies();
+    assert.equal(model.getState().differenceCount, 1);
+    assert.deepEqual(
+      Array.from(model.allDependencies, (d) => d.resolvedVersion),
+      ['1.0.0', '1.1.0']
+    );
+    assert.equal(model.allDependencies[0].versionDifference, '1.0.0, 1.1.0');
+    files.delete(`/r/${file}`);
+    files.set('/r/yarn.lock', 'pkg@^1:\n  version "1.0.0"\n');
+    await model.loadDependencies();
+    assert.equal(model.getState().differenceCount, 0);
+    assert.equal(model.allDependencies[1].resolvedVersion, '1.0.0');
+    files.delete('/r/yarn.lock');
+  }
+});
+
+test('保存時の差分更新で変更と追加だけを取得し、削除と重複イベントを処理する', async () => {
+  const files = new Map([
+    ['/app/package.json', { dependencies: { one: '1', two: '2', removed: '1' } }]
+  ]);
+  const { model } = createModel(files);
+  const fetched = [];
+  const audited = [];
+  function setup() {
+    stubRegistryAndSecurity(model);
+    const get = model.getRegistryPackage;
+    model.getRegistryPackage = async (name) => {
+      fetched.push(name);
+      return get(name);
+    };
+    model.security.enrichDependencies = async (rows) => {
+      audited.push(...rows.map((row) => row.name));
+    };
+  }
+  setup();
+  const clear = model.clearCaches.bind(model);
+  model.clearCaches = () => {
+    clear();
+    setup();
+  };
+  await model.refresh();
+  fetched.length = 0;
+  audited.length = 0;
+  files.set('/app/package.json', { dependencies: { one: '1', two: '3', added: '1' } });
+  await model.refreshChanged();
+  await model.refreshChanged();
+  assert.deepEqual(fetched.sort(), ['added', 'two']);
+  assert.deepEqual(audited.sort(), ['added', 'two']);
+  assert(!model.findKnownDependency('removed'));
+  assert.equal(model.findKnownDependency('one').latestVersion, '2.0.0');
+});
+
+test('再起動後は通信前に前回値を表示し、オフラインの一覧・詳細・ツリーは通信しない', async (t) => {
+  const files = new Map([
+    ['/app/package.json', { dependencies: { one: '^1' } }],
+    [
+      '/app/package-lock.json',
+      {
+        packages: {
+          'node_modules/one': { version: '1.0.0', dependencies: { child: '^1' } },
+          'node_modules/child': { version: '1.1.0' }
+        }
+      }
+    ]
+  ]);
+  const storage = new Map();
+  const first = createModel(files, storage).model;
+  stubRegistryAndSecurity(first);
+  await first.refresh();
+  first.dispose();
+  const second = createModel(files, storage).model;
+  stubRegistryAndSecurity(second);
+  let preview;
+  second.getRegistryPackage = async () => {
+    preview = second.findKnownDependency('one');
+    throw new Error('offline');
+  };
+  await second.refresh();
+  assert.equal(preview.previousVersion, '2.0.0');
+  assert.equal(preview.auditStatus, 'unknown');
+  assert.equal(second.allDependencies[0].previousVersion, '2.0.0');
+  await second.setOffline(true);
+  const third = createModel(files, storage).model;
+  const original = global.fetch;
+  let calls = 0;
+  global.fetch = async () => {
+    calls++;
+    throw new Error('unexpected network');
+  };
+  t.after(() => {
+    global.fetch = original;
+  });
+  await third.refresh();
+  assert(third.offline);
+  assert.equal(third.allDependencies[0].previousVersion, '2.0.0');
+  assert(!third.allDependencies[0].batchEligible);
+  assert((await third.getDetail('one')).localOnly);
+  assert.equal(
+    (await third.getPackageDependencies(third.allDependencies[0]))[0].resolvedVersion,
+    '1.1.0'
+  );
+  files.get('/app/package-lock.json').packages['node_modules/one'].version = '1.2.0';
+  await third.refreshChanged();
+  assert(!third.allDependencies[0].previousVersion);
+  assert.equal(calls, 0);
+});
+
+test('前回の脆弱性はプロジェクト別に分離し、期限切れの結果は使わない', async () => {
+  const { DashboardCache, markVersionDifferences } = require('../lib/dashboard-cache');
+  const data = new Map();
+  const storage = {
+    get: (key) => data.get(key),
+    update: async (key, value) => data.set(key, value)
+  };
+  const a = { projectPath: '/a/package.json', name: 'same', currentVersion: '^1' };
+  const b = { ...a, projectPath: '/b/package.json', currentVersion: '~1' };
+  assert.equal(markVersionDifferences([a, b]), 1);
+  assert(a.differentDeclarations);
+  const cache = new DashboardCache(storage, () => a.projectPath);
+  await cache.save([{ ...a, latestVersion: '2.0.0', auditStatus: 'vulnerable' }]);
+  assert(cache.preview(a).previousRisk);
+  assert(!cache.preview({ ...a, projectPath: b.projectPath }).previousRisk);
+  const saved = [...data.values()][0];
+  saved[0][1].cachedAt = 0;
+  const restored = new DashboardCache(storage, () => a.projectPath);
+  assert(!restored.preview(a).previousVersion);
 });

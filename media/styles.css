@@ -96,6 +96,7 @@ input {
 
 .headerActions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
   min-width: 0;
@@ -1759,4 +1760,14 @@ input[data-batch-index] {
 }
 .cardTitle input[data-batch-index] + .name {
   flex: 1;
+}
+
+.versionWarning {
+  display: block;
+  color: var(--vscode-editorWarning-foreground, #d99a34);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#offlineButton[aria-pressed="true"] {
+  border-color: var(--vscode-focusBorder);
 }

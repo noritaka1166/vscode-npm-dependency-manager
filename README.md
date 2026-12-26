@@ -31,6 +31,13 @@ Discovery covers up to 500 manifests, excluding `node_modules`, `.git`, `dist`, 
 
 Expand the tree to copy the path to a transitive dependency. For semver ranges, you can also copy the npm URL, a Markdown link or an install command for the detected package manager. The extension writes to the clipboard only after you choose a format. It never runs a command from this menu.
 
+## Cache, offline mode and automatic refresh
+
+- The dashboard restores the last project and previews cached versions, descriptions and licenses while refreshing. Hover over a version marked **previous** for its retrieval time. VS Code stores up to 2,000 summaries per workspace and uses them for up to 30 days. Cached warnings are historical. Update actions require fresh metadata.
+- **Work offline** stops lookups and keeps the list, local details and exports available. **Go online** resumes lookups. This choice persists per workspace. If an online lookup fails, matching cached data remains visible.
+- Saving `package.json` refreshes added or changed dependencies and removes deleted rows. Lockfile changes also trigger a refresh. A changed npm dependency graph triggers another security check. Use **Refresh** to request all data again.
+- **All projects** flags packages with different resolved versions. When versions cannot be compared, it highlights differences in the declared ranges separately.
+
 ## If loading takes a long time
 
 The list shows local manifest and lockfile data first, followed by registry and security results. Select **Stop loading** to interrupt requests and keep available data. **Not checked** means the security check is incomplete. Select **Refresh** to try again. While a package is loading, select **Back to dependencies** to return to the list.
@@ -47,7 +54,7 @@ The list shows local manifest and lockfile data first, followed by registry and 
 - Filters by `dependencies`, `devDependencies`, vulnerable packages, deprecated packages, unknown audit state, healthy packages, and update candidates.
 - Remembers search and filter selections per workspace.
 - Shows package licenses in the dependency list and filters by detected license.
-- Compares the requested version, package-lock resolved version, latest version, and publish dates.
+- Compares the requested version, lockfile version, latest version, and publish dates.
 - Lets you show, hide, and resize dependency table columns, with column preferences remembered.
 - Highlights major, minor, and patch update candidates.
 - Lets you choose the latest version within the declared range, the registry latest release, or a specific published version (including prereleases and older versions) from the list or package detail page, then confirms the command before running it.
@@ -77,7 +84,7 @@ Select **Update…** in the list or **Choose version…** in package details. Ch
 
 The task terminal shows installation logs. When the command ends, the dashboard displays success, failure, or an unconfirmed outcome (for example, cancellation without an exit code), rereads the original project's files, and refreshes dependency and security information. Results are kept per project for the current extension session. Only one update runs at a time.
 
-Version selection supports registry dependencies declared with a semantic version range. Save `package.json` first; file, Git, workspace, and alias dependencies are not supported. A version within the declared range does not guarantee compatibility. The package manager controls the saved version range. Resolved before/after versions are read from `package-lock.json`; for other lockfiles or a missing lockfile, the result explicitly shows the `package.json` declaration and marks the resolved version unavailable. A successful command and a failed information refresh are reported separately.
+Version selection supports registry dependencies declared with a semantic version range. Save `package.json` first; file, Git, workspace, and alias dependencies are not supported. A version within the declared range does not guarantee compatibility. The package manager controls the saved version range. When a lockfile cannot resolve the current version, the result shows the declaration and marks the resolved version unavailable. A successful command and a failed information refresh are reported separately.
 
 ## Requirements
 
@@ -100,7 +107,7 @@ This extension does not include telemetry or analytics. It does not upload works
 To provide current package and security information, it makes requests only to the public services listed above. Depending on the feature you use, these requests can include:
 
 - Package names to the npm registry and npm downloads API.
-- Package names and resolved versions from the selected project's `package.json` and `package-lock.json` to npm audit and OSV vulnerability APIs. This can include direct and transitive dependencies.
+- Package names and resolved versions from the selected projects’ manifests and supported lockfiles to npm audit and OSV vulnerability APIs. This can include direct and transitive dependencies.
 - CVE identifiers returned by vulnerability services to the FIRST EPSS API, a request for CISA's public KEV catalog, and CISA's public Vulnrichment dataset on GitHub for SSVC decision points.
 - A request for a public repository README from `raw.githubusercontent.com` when the npm registry does not provide useful README content.
 
@@ -129,9 +136,8 @@ No account, API key, or sign-in is required. The extension does not send your wo
 
 ## Known Limitations
 
-- npm audit and OSV checks require a resolved package version. Add or update `package-lock.json` for packages that show `Vulnerabilities not checked`.
-- Per-package lockfile parsing, resolved versions, and dependency tree context currently support `package-lock.json`. pnpm, Yarn, and Bun lockfiles are detected and used for update-command selection.
-- SBOM dependency-graph export currently parses `package-lock.json`. Without it, the SBOM contains the direct dependencies from `package.json` as unresolved components.
+- npm audit and OSV need a resolved version. Direct registry dependencies can be resolved from `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock` (Classic and Berry) and text `bun.lock`. Binary `bun.lockb` only identifies the package manager. Links and unmatched entries remain unresolved.
+- SBOM exports include direct dependencies for these formats. The full transitive graph requires `package-lock.json`.
 - Transitive vulnerability attribution depends on the dependency graph recorded in `package-lock.json`.
 - EPSS and KEV signals are shown only for advisories that expose CVE identifiers.
 - SSVC displays CISA's available decision points—exploitation, automatable, and technical impact—for each CVE. It does not create an organization-specific SSVC response decision such as Track, Attend, or Act.

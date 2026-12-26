@@ -181,6 +181,8 @@
 
     if (message.type === 'updateState') {
       state.updateBusy = message.updateBusy;
+      const toggle = document.getElementById('offlineButton');
+      if (toggle) toggle.disabled = Boolean(state.updateBusy);
       syncBatch();
       state.updateResult = message.updateResult;
       const status = document.getElementById('updateStatus');
@@ -239,6 +241,7 @@
           <p>${t('Review dependencies. Choose what to update.')}</p>
         </div>
         <div class="headerActions">
+          <button class="secondaryButton" id="offlineButton" aria-pressed="${Boolean(state.offline)}" ${state.updateBusy ? 'disabled' : ''}>${state.offline ? t('Go online') : t('Work offline')}</button>
           <details class="exportPicker">
             <summary>${t('Export')}</summary>
             <div class="exportMenu">
@@ -301,6 +304,8 @@
         </div>`
             : ''
         }
+        ${state.offline ? `<p role="status">${t('Offline. Showing local data and previous results. Security checks are paused.')}</p>` : ''}
+        ${state.differenceCount ? `<p class="versionWarning" role="status">${t('Packages with different versions or ranges across projects: {0}', state.differenceCount)}</p>` : ''}
         <div id="dependencyTable">${renderDependencyContent(visibleDependencies)}</div>
       </section>
     `);
@@ -308,6 +313,9 @@
       clearTimeout(searchTimer);
       sendFilters();
       vscode.postMessage({ type: 'selectPackageJson', path: event.target.value });
+    });
+    document.getElementById('offlineButton').addEventListener('click', () => {
+      vscode.postMessage({ type: 'setOffline', enabled: !state.offline });
     });
     document.getElementById('refreshAllButton').addEventListener('click', () => {
       clearTimeout(searchTimer);
@@ -553,6 +561,11 @@
         t('The VS Code extension host did not respond. Select Refresh or reload the window.')
       );
     else if (state.loadingStopped) notices.push(state.stopReason);
+    if (state.dependencies.some((entry) => entry.cachedAt)) {
+      notices.push(
+        t('Previous results are cached. Check the version timestamp before relying on them.')
+      );
+    }
     const failed = state.dependencies.filter((entry) => entry.registryError);
     if (
       failed.length ||
@@ -838,9 +851,13 @@
   }
 
   function projectOrigin(dependency) {
-    return dependency.projectLabel
-      ? `<small class="projectOrigin">${escapeHtml(dependency.projectLabel)}</small>`
+    if (!dependency.projectLabel) return '';
+    const warning = dependency.versionDifference
+      ? dependency.differentDeclarations
+        ? t('Different ranges: {0}', dependency.versionDifference)
+        : t('Different versions: {0}', dependency.versionDifference)
       : '';
+    return `<small class="projectOrigin">${escapeHtml(dependency.projectLabel)}</small>${warning ? `<small class="versionWarning">⚠ ${escapeHtml(warning)}</small>` : ''}`;
   }
 
   function renderPackageCard(dependency) {
@@ -1085,7 +1102,7 @@
               <span class="risk packageRisk">${renderRisk(detail)}</span>
               ${updateButtonMarkup}
               <button id="copyPackageButton" class="secondaryButton compactButton">${t('Copy Package Info…')}</button>
-              <button id="refreshPackageButton" class="secondaryButton compactButton" data-package="${escapeAttr(detail.name)}" title="${t('Clear cache and reload this package')}">${t('Refresh')}</button>
+              <button id="refreshPackageButton" ${state.offline ? 'disabled' : ''} class="secondaryButton compactButton" data-package="${escapeAttr(detail.name)}" title="${t('Clear cache and reload this package')}">${t('Refresh')}</button>
             </div>
             <p>${escapeHtml(detail.description || t('No description provided.'))}</p>
           </div>
@@ -1095,7 +1112,7 @@
         <div class="packageLayout">
           <article class="readmePanel">
             <div class="sectionTitle">README</div>
-            <div class="readme">${detail.readmeHtml || ''}</div>
+            <div class="readme">${detail.localOnly ? t('Local data only. Registry details are unavailable.') : detail.readmeHtml || ''}</div>
           </article>
 
           <aside class="packageSidebar">
@@ -1110,7 +1127,7 @@
                 <div><dt>${t('Resolved')}</dt><dd>${escapeHtml(detail.resolvedVersion || t('Unavailable'))}</dd></div>
                 ${detail.referenceVersion && detail.referenceVersion !== detail.resolvedVersion ? `<div><dt>${t('Metadata reference version')}</dt><dd>${escapeHtml(detail.referenceVersion)}</dd></div>` : ''}
                 <div><dt>${t('Resolved published')}</dt><dd>${renderDate(detail.resolvedPublishedAt)}</dd></div>
-                <div><dt>${t('Latest')}</dt><dd>${escapeHtml(detail.latestVersion || '-')}</dd></div>
+                <div><dt>${t('Latest')}</dt><dd>${renderLatest(detail, '-')}</dd></div>
                 <div><dt>${t('Latest published')}</dt><dd>${renderDate(detail.latestPublishedAt)}</dd></div>
                 <div><dt>${t('Update')}</dt><dd>${renderUpdate(detail)}</dd></div>
                 ${detail.license ? `<div><dt>${t('License')}</dt><dd>${escapeHtml(detail.license)}</dd></div>` : ''}
@@ -1136,7 +1153,7 @@
             <section class="sideSection">
               <h2>${t('Downloads')}</h2>
               <dl class="facts">
-                <div><dt>${t('Weekly downloads')}</dt><dd>${formatNumber(detail.weeklyDownloads)}</dd></div>
+                <div><dt>${t('Weekly downloads')}</dt><dd>${detail.localOnly ? '-' : formatNumber(detail.weeklyDownloads)}</dd></div>
               </dl>
             </section>
 
@@ -1302,6 +1319,8 @@
   }
 
   function renderRisk(dependency) {
+    if (dependency.previousRisk && dependency.auditStatus === 'unknown')
+      return `<span class="versionWarning">${t('Previously vulnerable • unchecked')}</span>`;
     const badges = [];
     if (dependency.deprecated) {
       badges.push(`<span class="badge deprecated">${t('deprecated')}</span>`);
@@ -1358,12 +1377,12 @@
 
   function renderLockBadge(dependency) {
     if (dependency.lockStatus === 'locked') {
-      return `<span class="lockBadge locked" title="${escapeAttr(dependency.lockPath || t('Locked in package-lock.json'))}">${t('locked')}</span>`;
+      return `<span class="lockBadge locked" title="${escapeAttr(dependency.lockPath || t('Locked'))}">${escapeHtml(dependency.resolvedVersion || t('locked'))}</span>`;
     }
     if (dependency.lockStatus === 'notParsed') {
-      return `<span class="lockBadge unlocked" title="${t('A lockfile was detected, but per-package lock details are currently available for npm only.')}">${t('detected')}</span>`;
+      return `<span class="lockBadge unlocked" title="${t('No matching version found in this lockfile.')}">${t('detected')}</span>`;
     }
-    return `<span class="lockBadge unlocked" title="${t('Not found in package-lock.json')}">${t('unlocked')}</span>`;
+    return `<span class="lockBadge unlocked" title="${t('Not found in lockfile')}">${t('unlocked')}</span>`;
   }
 
   function renderLockFlags(detail) {
@@ -1512,6 +1531,10 @@
   }
 
   function renderLatest(dependency, fallback) {
+    if (dependency.cachedAt && dependency.previousVersion) {
+      const previous = t('{0} (previous)', dependency.previousVersion);
+      return `<span title="${escapeAttr(new Date(dependency.cachedAt).toLocaleString())}">${escapeHtml(previous)}</span>`;
+    }
     return escapeHtml(
       dependency.latestVersion ||
         (dependency.previousVersion ? t('{0} (previous)', dependency.previousVersion) : fallback)
@@ -1528,7 +1551,8 @@
 
   function canUpdateDependency(dependency) {
     return Boolean(
-      dependency?.name &&
+      !state.offline &&
+        dependency?.name &&
         !dependency.projectPath &&
         dependency.latestVersion &&
         !dependency.parentName &&
