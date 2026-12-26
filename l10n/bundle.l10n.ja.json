@@ -1,4 +1,13 @@
 {
+  "Select visible updates": "表示中の更新候補をすべて選択",
+  "Update selected ({0})…": "選択した {0} 件を更新…",
+  "Select {0} for update": "{0} を更新対象に選択",
+  "Run updates": "更新を実行",
+  "Major update": "メジャー更新",
+  "Update {0} dependencies to latest?": "選択した {0} 件を最新版に更新しますか？",
+  "Stopped at {0} ({1}). Check the task terminal.": "{0}（{1}）で停止しました。タスクのターミナルを確認してください。",
+  "Update commands succeeded for {0} dependencies.": "{0} 件の更新コマンドが成功しました。",
+  "Batch update stopped. Completed {0} of {1}. {2}": "一括更新を停止しました。全 {1} 件中 {0} 件が完了しました。{2}",
   "{0} unchecked": "{0}件未確認",
   "{0} (previous)": "{0}（前回）",
   "See Output → npm Packages for network diagnostics.": "通信の詳細は「出力」→「npm Packages」で確認できます。",

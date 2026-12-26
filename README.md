@@ -16,7 +16,7 @@ The extension follows the VS Code display language. It supports Japanese and Eng
 
 ## Review and export a monorepo
 
-When two or more manifests are detected, choose **Project → All projects**. Each direct dependency appears once per declaration, with its project path. Search by path or package name. Select a package to switch to its project before updating it.
+When two or more manifests are detected, choose **Project → All projects**. Each direct dependency appears once per declaration, with its project path. Search by path or package name. Select a package name to open its project, or use the checkboxes to update across projects.
 
 - **Export → Dependency report (CSV)** writes one file with a Project column. Choose all rows or the current search and filters.
 - **Export → SBOM per project (ZIP)** includes every detected project regardless of filters. Choose CycloneDX or SPDX. The archive's `index.json` maps manifest paths to JSON files.
@@ -62,6 +62,14 @@ The list shows local manifest and lockfile data first, followed by registry and 
 - Falls back to GitHub README files when the npm registry does not publish useful README content, including when GitHub repositories use common HTTPS, SSH, or hosted shorthand URL formats.
 - Opens README external links through VS Code.
 - Includes cache controls and explicit refresh actions for registry, audit, README, dependency, and download data.
+
+## Updating multiple dependencies
+
+1. Save your manifests. In a trusted workspace, check individual packages or choose **Select visible updates**. Filtering a row out clears its selection.
+2. Choose **Update selected**. Review the projects, versions, major upgrades, Node.js requirements and deprecation notices. Each target is the registry's `latest` version, which can fall outside the declared range.
+3. Choose **Run updates**. The extension runs one command per project and dependency group, separating production and development dependencies. If a command fails or is cancelled, remaining commands stop. Earlier changes are not rolled back.
+
+A checkbox appears when a newer version is available for a direct registry dependency with a known current version (from a parsed lockfile or an exact declaration). Use individual updates to choose a different target.
 
 ## Updating a dependency
 

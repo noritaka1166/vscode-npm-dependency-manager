@@ -17,6 +17,7 @@ function benchmark() {
     latestPublishedAt: '2025-01-01',
     lockStatus: 'locked',
     updateType: 'major',
+    batchEligible: true,
     auditStatus: i % 5 ? 'ok' : 'vulnerable'
   }));
   const state = {
@@ -79,8 +80,14 @@ function benchmark() {
       return duration;
     }
     const search = searchFor('sample-', 500);
+    document.getElementById('batchAll').click();
     const narrow = searchFor('sample-2', 111);
     const clear = searchFor('', 500);
+    if (
+      document.querySelectorAll('[data-batch-index]:checked').length !== 111 ||
+      !document.getElementById('batchAll').indeterminate
+    )
+      throw new Error('Hidden packages remained selected');
     if (i >= 2) samples.push({ render, search, narrow, clear });
   }
   return samples;
@@ -96,7 +103,13 @@ async function main() {
     page.on('pageerror', (error) => errors.push(error.message));
     await page.setContent('<main id="app"></main>');
     await page.evaluate(() => {
-      window.acquireVsCodeApi = () => ({ getState: () => ({}), setState() {}, postMessage() {} });
+      window.acquireVsCodeApi = () => ({
+        getState: () => ({}),
+        setState() {},
+        postMessage(message) {
+          if (message.type === 'runBatch') window.batch = message.indices;
+        }
+      });
     });
     await page.addStyleTag({ path: 'media/styles.css' });
     for (const path of [
@@ -107,6 +120,14 @@ async function main() {
       await page.addScriptTag({ path });
     }
     const samples = await page.evaluate(benchmark);
+    await page.click('#batchRun');
+    assert.deepEqual(
+      (await page.evaluate(() => window.batch)).sort((a, b) => a - b),
+      Array.from({ length: 500 }, (_, i) => i).filter((i) => String(i).startsWith('2'))
+    );
+    await page.setViewportSize({ width: 600, height: 900 });
+    await page.waitForSelector('.packageCard [data-batch-index]');
+    assert.equal(await page.locator('.packageCard [data-batch-index]:checked').count(), 111);
     assert.deepEqual(errors, []);
     const report = [
       '## Dashboard performance (500 packages, 11 columns)',

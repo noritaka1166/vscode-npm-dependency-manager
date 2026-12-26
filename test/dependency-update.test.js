@@ -73,7 +73,7 @@ function harness(options = {}) {
         return options.pick ? options.pick(items, calls.picks.length) : items[0];
       },
       async showWarningMessage(message, _config, ...actions) {
-        calls.notices.push({ kind: 'warning', message });
+        calls.notices.push({ kind: 'warning', message, detail: _config?.detail });
         return actions.length ? (options.confirm?.() ?? 'Run command') : undefined;
       },
       showInformationMessage: (message) => calls.notices.push({ kind: 'info', message }),
@@ -306,4 +306,74 @@ test('日本語のコピー選択では更新タスクを起動しない', async
   assert.match(h.calls.copied, /npm install/);
   assert.equal(h.calls.tasks.length, 0);
   assert.equal(h.calls.picks[0][0].label, '指定範囲内の最新版');
+});
+
+function batchHarness(options = {}) {
+  const h = harness({ confirm: () => 'Run updates', ...options });
+  const rows = [
+    ['a', 'one', 'dependencies'],
+    ['a', 'two', 'dependencies'],
+    ['a', 'three', 'devDependencies'],
+    ['b', 'one', 'dependencies']
+  ].map(([folder, name, type]) => ({
+    name,
+    type,
+    packageJsonPath: `/${folder}/package.json`,
+    currentVersion: '^1.0.0',
+    resolvedVersion: '1.0.0',
+    latestVersion: '2.0.0'
+  }));
+  h.host.getContext = async (name, packageJsonPath) => {
+    const row = rows.find((item) => item.name === name && item.packageJsonPath === packageJsonPath);
+    return { ...h.context, name, packageJsonPath, type: row.type };
+  };
+  return { ...h, rows };
+}
+
+test('一括更新はプロジェクトと種類ごとにまとめ、確認と再読み込みは1回だけ行う', async () => {
+  const { updater, rows, calls } = batchHarness();
+  await updater.runBatch(rows);
+  assert.deepEqual(
+    calls.tasks.map((task) => task.execution.args),
+    [
+      ['install', 'one@2.0.0', 'two@2.0.0', '--save'],
+      ['install', 'three@2.0.0', '--save-dev'],
+      ['install', 'one@2.0.0', '--save']
+    ]
+  );
+  assert.equal(calls.tasks[2].execution.settings.cwd, '/b');
+  assert.equal(calls.refresh, 1);
+  assert.equal(calls.notices.filter((n) => n.kind === 'warning').length, 1);
+  assert.match(calls.notices[0].detail, /Major update/);
+  assert.match(calls.notices[0].detail, /\/b\/package.json/);
+  assert(calls.notices[0].detail.includes('\n'));
+  assert(!updater.busy);
+});
+
+test('一括更新で失敗または中止したら後続グループを実行しない', async () => {
+  for (const exitCode of [1, undefined]) {
+    const { updater, rows, calls } = batchHarness({ exitCode });
+    await updater.runBatch(rows);
+    assert.equal(calls.tasks.length, 1);
+    assert.equal(calls.refresh, 1);
+    assert.equal(calls.notices.at(-1).kind, 'error');
+  }
+});
+
+test('一括更新で確認をキャンセル、未信頼、重複、対象変更の場合は実行しない', async () => {
+  for (const scenario of ['cancel', 'untrusted', 'duplicate', 'stale', 'workspace', 'downgrade']) {
+    const { updater, rows, calls, vscode, context } = batchHarness({
+      confirm: () => {
+        if (scenario === 'stale') context.manifestSignature = 'changed';
+        return scenario === 'cancel' ? 'Cancel' : 'Run updates';
+      }
+    });
+    if (scenario === 'untrusted') vscode.workspace.isTrusted = false;
+    if (scenario === 'duplicate') rows.push(rows[0]);
+    if (scenario === 'workspace') rows[0].currentVersion = 'workspace:*';
+    if (scenario === 'downgrade') rows[0].resolvedVersion = '3.0.0';
+    await updater.runBatch(rows);
+    assert.equal(calls.tasks.length, 0, scenario);
+    assert.equal(calls.refresh, 0);
+  }
 });

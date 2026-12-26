@@ -22,7 +22,7 @@ const { createCycloneDxSbom, createSpdxSbom } = require('./lib/sbom');
 const { createDependencyReportCsv } = require('./lib/dependency-report');
 const { filterDependencyEntries } = require('./media/dependency-search');
 const { packageCopyItems, copyPackageInfo } = require('./lib/package-copy');
-const { DependencyUpdater } = require('./lib/dependency-update');
+const { DependencyUpdater, canBatchUpdate } = require('./lib/dependency-update');
 const { resolveLockDependency } = require('./lib/lock-dependency');
 const { NetworkClient, isCancellation } = require('./lib/network');
 
@@ -306,6 +306,7 @@ class NpmWorkspaceModel {
     network.throwIfCancelled();
     await security.enrichDependencies([refreshed], lockInfo);
     network.throwIfCancelled();
+    refreshed.batchEligible = canBatchUpdate(refreshed);
     this.allDependencies[index] = refreshed;
     this.applyDependencyView(false);
     this.emit('detailRefresh');
@@ -500,6 +501,7 @@ class NpmWorkspaceModel {
                 network,
                 requests
               );
+              enriched.batchEligible = canBatchUpdate(enriched);
               if (enriched.latestVersion) {
                 this.previousVersions.delete(entry.name);
                 this.previousVersions.set(entry.name, enriched.latestVersion);
@@ -961,7 +963,7 @@ class NpmWorkspaceModel {
     };
   }
 
-  async getUpdateContext(name, packageJsonPath) {
+  async getUpdateContext(name, packageJsonPath, cache = new Map()) {
     if (!this.packageFiles.some((file) => file.path === packageJsonPath)) {
       throw new Error(t('Select a package.json before running an update.'));
     }
@@ -972,14 +974,25 @@ class NpmWorkspaceModel {
     ) {
       throw new Error(t('Save package.json before running an update or reading its result.'));
     }
-    const packageJson = await readPackageJson(packageJsonPath);
-    const entries = collectDependencyEntries(packageJson, 'all').filter(
-      (entry) => entry.name === name
-    );
+    if (!cache.has(packageJsonPath)) {
+      const packageJson = await readPackageJson(packageJsonPath);
+      const lockInfo = await readProjectLock(packageJsonPath, packageJson, this.packageFiles);
+      const byName = new Map();
+      for (const entry of collectDependencyEntries(packageJson, 'all')) {
+        if (!byName.has(entry.name)) byName.set(entry.name, []);
+        byName.get(entry.name).push(entry);
+      }
+      cache.set(packageJsonPath, {
+        byName,
+        lockInfo,
+        manifestSignature: JSON.stringify(packageJson)
+      });
+    }
+    const { byName, lockInfo, manifestSignature } = cache.get(packageJsonPath);
+    const entries = byName.get(name) || [];
     if (entries.length !== 1)
       throw new Error(t('{0} must belong to exactly one direct dependency group.', name));
     const dependency = entries[0];
-    const lockInfo = await readProjectLock(packageJsonPath, packageJson, this.packageFiles);
     return {
       name,
       packageJsonPath,
@@ -987,7 +1000,7 @@ class NpmWorkspaceModel {
       type: dependency.type,
       resolvedVersion: resolveLockDependency('', name, lockInfo)?.version || '',
       packageManager: lockInfo.packageManager,
-      manifestSignature: JSON.stringify(packageJson)
+      manifestSignature
     };
   }
 
@@ -1130,7 +1143,8 @@ class DashboardPanel {
     this.updater = new DependencyUpdater(
       vscode,
       {
-        getContext: (name, packageJsonPath) => model.getUpdateContext(name, packageJsonPath),
+        getContext: (name, packageJsonPath, cache) =>
+          model.getUpdateContext(name, packageJsonPath, cache),
         getRegistry: (name) => model.getRegistryPackage(name),
         refresh: () => model.refreshFromNetwork()
       },
@@ -1247,6 +1261,34 @@ class DashboardPanel {
               if (entry) await this.showPackage(entry.name, entry);
             } else await this.showPackage(message.name);
             break;
+          case 'runBatch': {
+            const model = this.model;
+            const indices = message.indices;
+            if (
+              model.isLoading ||
+              model.viewRevision !== message.viewRevision ||
+              message.packageJsonPath !== model.selectedPackageJson ||
+              !Array.isArray(indices) ||
+              !indices.length ||
+              indices.length > model.allDependencies.length ||
+              new Set(indices).size !== indices.length ||
+              !indices.every(
+                (i) => Number.isSafeInteger(i) && model.allDependencies[i]?.batchEligible
+              )
+            ) {
+              throw new Error(t('The selected project changed. Choose the dependency again.'));
+            }
+            await this.updater.runBatch(
+              indices.map((i) => {
+                const entry = model.allDependencies[i];
+                return {
+                  ...entry,
+                  packageJsonPath: entry.projectPath || model.selectedPackageJson
+                };
+              })
+            );
+            break;
+          }
           case 'runUpdate':
             if (
               this.model.allProjects ||

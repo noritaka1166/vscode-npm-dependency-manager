@@ -45,6 +45,8 @@
   const defaultVisibleColumns = ['current', 'latest', 'update', 'risk', 'action'];
   const compactView = window.matchMedia?.('(max-width: 820px)');
   const renderedRows = new Map();
+  const selectedUpdates = new Set();
+  const batchIndices = new Map();
   let searchTimer;
   let loadTimer;
   let responseTimer;
@@ -152,6 +154,11 @@
     }
 
     if (message.type === 'state') {
+      selectedUpdates.clear();
+      batchIndices.clear();
+      message.dependencies?.forEach((entry, index) => {
+        if (entry.batchEligible) batchIndices.set(entry, index);
+      });
       state = {
         ...state,
         hostUnavailable: false,
@@ -174,6 +181,7 @@
 
     if (message.type === 'updateState') {
       state.updateBusy = message.updateBusy;
+      syncBatch();
       state.updateResult = message.updateResult;
       const status = document.getElementById('updateStatus');
       if (status) status.innerHTML = DOMPurify.sanitize(renderUpdateStatus());
@@ -285,6 +293,14 @@
           <div><h2>${t('Dependencies')}</h2><p id="resultCount" role="status" aria-live="polite">${t('{0} of {1} packages', formatNumber(visibleDependencies.length), formatNumber(state.dependencies.length))}</p></div>
           ${renderColumnPicker()}
         </div>
+        ${
+          !state.isLoading && batchIndices.size
+            ? `<div class="batchBar">
+          <label><input type="checkbox" id="batchAll"> ${t('Select visible updates')}</label>
+          <button class="secondaryButton compactButton" id="batchRun" disabled>${t('Update selected ({0})…', 0)}</button>
+        </div>`
+            : ''
+        }
         <div id="dependencyTable">${renderDependencyContent(visibleDependencies)}</div>
       </section>
     `);
@@ -343,7 +359,31 @@
     document.getElementById('searchInput').addEventListener('keydown', (event) => {
       if (event.key === 'Escape') setViewFilters({ searchQuery: '' });
     });
+    document.getElementById('batchAll')?.addEventListener('change', (event) => {
+      selectedUpdates.clear();
+      if (event.target.checked)
+        for (const entry of getVisibleDependencies())
+          if (batchIndices.has(entry)) selectedUpdates.add(batchIndices.get(entry));
+      syncBatch();
+    });
+    document.getElementById('batchRun')?.addEventListener('click', () => {
+      if (!selectedUpdates.size || state.updateBusy || state.isLoading) return;
+      vscode.postMessage({
+        type: 'runBatch',
+        indices: [...selectedUpdates],
+        viewRevision: state.viewRevision,
+        packageJsonPath: state.selectedPackageJson
+      });
+    });
+    document.getElementById('dependencyTable').addEventListener('change', (event) => {
+      const value = event.target.dataset.batchIndex;
+      if (value === undefined) return;
+      if (event.target.checked) selectedUpdates.add(Number(value));
+      else selectedUpdates.delete(Number(value));
+      syncBatch();
+    });
     indexRenderedRows(visibleDependencies);
+    syncBatch(visibleDependencies);
     bindPackageButtons();
     bindColumnPicker();
     bindColumnResizers();
@@ -535,6 +575,39 @@
     );
   }
 
+  function syncBatch(visible) {
+    const all = document.getElementById('batchAll');
+    const run = document.getElementById('batchRun');
+    if (!all || !run) return;
+    const eligible = new Set(
+      (visible || getVisibleDependencies())
+        .filter((entry) => batchIndices.has(entry))
+        .map((entry) => batchIndices.get(entry))
+    );
+    for (const index of selectedUpdates) if (!eligible.has(index)) selectedUpdates.delete(index);
+    const count = selectedUpdates.size;
+    all.checked = count > 0 && count === eligible.size;
+    all.indeterminate = count > 0 && count < eligible.size;
+    all.disabled = Boolean(state.updateBusy) || !eligible.size;
+    run.disabled = Boolean(state.updateBusy) || !count;
+    run.textContent = state.updateBusy
+      ? t('Updating dependency…')
+      : t('Update selected ({0})…', count);
+    document.querySelectorAll('[data-batch-index]').forEach((input) => {
+      input.checked = selectedUpdates.has(Number(input.dataset.batchIndex));
+      input.disabled = Boolean(state.updateBusy);
+    });
+  }
+
+  function batchCheckbox(entry) {
+    if (!entry.batchEligible || state.isLoading) return '';
+    const label = t(
+      'Select {0} for update',
+      entry.projectLabel ? `${entry.name} · ${entry.projectLabel}` : entry.name
+    );
+    return `<input type="checkbox" data-batch-index="${batchIndices.get(entry)}" aria-label="${escapeAttr(label)}">`;
+  }
+
   function indexRenderedRows(dependencies) {
     renderedRows.clear();
     const rows = document.querySelectorAll(
@@ -569,10 +642,12 @@
         const hide = !matches.has(entry);
         if (row.hidden !== hide) row.hidden = hide;
       }
+      syncBatch(visible);
       return;
     }
     dependencyTable.innerHTML = DOMPurify.sanitize(renderDependencyContent(visible));
     indexRenderedRows(visible);
+    syncBatch(visible);
     bindPackageButtons(dependencyTable);
     bindColumnResizers();
   }
@@ -749,9 +824,9 @@
           .map(
             (dependency) => `
           <div class="row ${getUpdateRowClass(dependency)}">
-            <button class="name ${dependency.status}" data-package="${escapeAttr(dependency.name)}" ${dependency.projectPath ? `data-project-path="${escapeAttr(dependency.projectPath)}" data-dependency-type="${escapeAttr(dependency.type)}"` : ''} title="${escapeAttr(dependency.description || dependency.name)}">
+            <div class="batchPackage">${batchCheckbox(dependency)}<button class="name ${dependency.status}" data-package="${escapeAttr(dependency.name)}" ${dependency.projectPath ? `data-project-path="${escapeAttr(dependency.projectPath)}" data-dependency-type="${escapeAttr(dependency.type)}"` : ''} title="${escapeAttr(dependency.description || dependency.name)}">
               ${escapeHtml(dependency.name)}${projectOrigin(dependency)}
-            </button>
+            </button></div>
             ${visibleColumnDefs.map((column) => renderDependencyCell(column.key, dependency)).join('')}
           </div>
         `
@@ -770,7 +845,7 @@
 
   function renderPackageCard(dependency) {
     return `<article class="packageCard ${getUpdateRowClass(dependency)}">
-      <div class="cardTitle"><button class="name" data-package="${escapeAttr(dependency.name)}" ${dependency.projectPath ? `data-project-path="${escapeAttr(dependency.projectPath)}" data-dependency-type="${escapeAttr(dependency.type)}"` : ''}>${escapeHtml(dependency.name)}${projectOrigin(dependency)}</button><span class="pill">${dependency.type === 'dependencies' ? t('Production') : t('Development')}</span></div>
+      <div class="cardTitle">${batchCheckbox(dependency)}<button class="name" data-package="${escapeAttr(dependency.name)}" ${dependency.projectPath ? `data-project-path="${escapeAttr(dependency.projectPath)}" data-dependency-type="${escapeAttr(dependency.type)}"` : ''}>${escapeHtml(dependency.name)}${projectOrigin(dependency)}</button><span class="pill">${dependency.type === 'dependencies' ? t('Production') : t('Development')}</span></div>
       <p class="cardDescription">${escapeHtml(dependency.description || t('No description available.'))}</p>
       <div class="cardVersions"><span><small>${t('Declared')}</small>${escapeHtml(dependency.currentVersion)}</span><span aria-hidden="true">→</span><span><small>${t('Latest')}</small>${renderLatest(dependency, t('Unknown'))}</span></div>
       <div class="cardFooter"><div class="cardBadges">${renderUpdate(dependency)} ${renderRisk(dependency)}</div>${renderUpdateAction(dependency)}</div>

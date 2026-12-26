@@ -1733,3 +1733,30 @@ input {
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+.batchBar,
+.batchBar label,
+.batchPackage {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.batchBar {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.batchBar input,
+input[data-batch-index] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--vscode-button-background);
+}
+.cardTitle input[data-batch-index] + .name {
+  flex: 1;
+}
