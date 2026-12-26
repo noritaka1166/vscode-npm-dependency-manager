@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const { createRequire } = require('node:module');
 
 function createModel(files, storage = new Map()) {
-  const filename = path.resolve(__dirname, '../out/extension.js');
+  const filename = path.resolve(__dirname, '../out/lib/extension/workspace-model.js');
   const localRequire = createRequire(filename);
   const documents = [];
   const vscode = {
@@ -40,19 +40,30 @@ function createModel(files, storage = new Map()) {
       }
     }
   };
-  const sandbox = {
-    require: (name) => (name === 'vscode' ? vscode : localRequire(name)),
-    module: { exports: {} },
-    Buffer,
-    console
-  };
-  sandbox.exports = sandbox.module.exports;
-  vm.runInNewContext(
-    `${fs.readFileSync(filename, 'utf8')}\nmodule.exports.renderReadmeHtml = renderReadmeHtml; module.exports.Model = NpmWorkspaceModel; module.exports.Panel = DashboardPanel;`,
-    sandbox,
-    { filename }
-  );
-  const model = new sandbox.module.exports.Model({
+  // Keep VS Code and the host modules isolated per workspace fixture.
+  const modules = new Map();
+  function loadHost(name) {
+    if (name === 'vscode') return vscode;
+    if (!name.startsWith('./')) return localRequire(name);
+    const file = localRequire.resolve(name);
+    if (!modules.has(file)) {
+      const exports = {};
+      modules.set(file, exports);
+      vm.runInNewContext(
+        fs.readFileSync(file, 'utf8'),
+        {
+          require: loadHost,
+          exports,
+          Buffer,
+          console
+        },
+        { filename: file }
+      );
+    }
+    return modules.get(file);
+  }
+  const { NpmWorkspaceModel } = loadHost('./workspace-model');
+  const model = new NpmWorkspaceModel({
     workspaceState: {
       get: (key) => storage.get(key),
       update: async (key, value) => storage.set(key, structuredClone(value))
@@ -65,8 +76,8 @@ function createModel(files, storage = new Map()) {
     model,
     documents,
     vscode,
-    renderReadmeHtml: sandbox.module.exports.renderReadmeHtml,
-    Panel: sandbox.module.exports.Panel
+    renderReadmeHtml: loadHost('./readme').renderReadmeHtml,
+    Panel: loadHost('./dashboard-panel').DashboardPanel
   };
 }
 

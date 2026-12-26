@@ -28,7 +28,11 @@
 
 依存関係をインストールした後、`npm run compile` で JavaScript とソースマップを `out/` に生成します。編集中は `npm run watch` で変更を監視できます。F5、npm の各テスト、VSIX 作成時には自動でコンパイルします。編集対象は TypeScript のソースで、生成物は Git に含めません。
 
-`npm run check` はファイルを出力せずに型を検査します。strict モードを基本とし、`extension.ts`、`lib/security.ts`、`media/main.ts` では暗黙の `any` を許可しています。他のライブラリと依存検索では追加の設定で暗黙の `any` も検査します。
+`npm run check` はファイルを出力せずに型を検査します。strict モードを基本とし、`extension.ts`、`lib/extension/`、`lib/security.ts`、`media/main.ts` では暗黙の `any` を許可しています。他のライブラリと依存検索では追加の設定で暗黙の `any` も検査します。
+
+### 拡張機能の構成
+
+`extension.ts` はコマンド登録とファイル監視を担当します。`lib/extension/` 内の `workspace-model.ts` はデータの読み込みと状態管理、`dependency-tree.ts` はツリー表示、`dashboard-panel.ts` は Webview を担当します。ファイルの読み取り、絞り込み、バージョン比較、パッケージ詳細、README 描画は個別のモジュールに分けています。
 
 ## CI とリリース
 

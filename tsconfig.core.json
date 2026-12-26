@@ -2,5 +2,5 @@
   "extends": "./tsconfig.json",
   "compilerOptions": { "noImplicitAny": true, "noEmit": true },
   "include": ["lib/**/*.ts", "media/dependency-search.ts"],
-  "exclude": ["lib/security.ts"]
+  "exclude": ["lib/security.ts", "lib/extension"]
 }

@@ -22,6 +22,10 @@ test('日本語の翻訳と置換パラメーターが揃っている', () => {
   }
   for (const file of [
     'extension.ts',
+    ...fs
+      .readdirSync(path.resolve(__dirname, '../lib/extension'))
+      .filter((file) => file.endsWith('.ts'))
+      .map((file) => path.join('lib/extension', file)),
     'lib/dependency-update.ts',
     'lib/package-copy.ts',
     'media/main.ts'

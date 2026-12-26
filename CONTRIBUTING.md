@@ -28,7 +28,11 @@ This changes how VS Code loads system certificates and can affect other projects
 
 After installing dependencies, run `npm run compile` to generate JavaScript and source maps in `out/`. Use `npm run watch` while editing. F5, npm test scripts and VSIX packaging compile automatically. Edit the TypeScript sources and keep generated files out of Git.
 
-`npm run check` checks types without emitting files. Strict checks apply throughout, with implicit `any` still allowed in `extension.ts`, `lib/security.ts` and `media/main.ts`. The additional core configuration rejects implicit `any` in the other libraries and dependency search.
+`npm run check` checks types without emitting files. Strict checks apply throughout, with implicit `any` still allowed in `extension.ts`, `lib/extension/`, `lib/security.ts` and `media/main.ts`. The additional core configuration rejects implicit `any` in the other libraries and dependency search.
+
+### Extension structure
+
+`extension.ts` registers commands and file watchers. In `lib/extension/`, `workspace-model.ts` coordinates data loading and state. The tree and Webview live in `dependency-tree.ts` and `dashboard-panel.ts`. Keep project file access, filtering, version comparisons, package details and README rendering in their respective modules.
 
 ## CI and releases
 
