@@ -129,18 +129,4 @@ account、API key、sign-in は不要です。これらのサービスに、ワ�
 - SSVC では、CISA が公開している CVE ごとの意思決定要素（exploitation、automatable、technical impact）を表示します。組織固有の状況が必要な `Track`、`Attend`、`Act` などの対応判断を拡張機能が自動で決定することはありません。
 - README rendering は一般的な npm / GitHub Markdown を想定していますが、特殊な HTML や repository asset layout は npmjs.com と完全に同じ表示にならない場合があります。
 
-## CI とリリース
-
-プルリクエストと `main` へのプッシュで、Linux・macOS・Windows の構文チェック、単体テスト、VS Code のダッシュボード起動テストを実行します。Linux で VSIX を作成して内容を検査します。開発用を含む依存の監査に加え、プルリクエストでは依存の変更も確認します。
-
-ローカルでは Node.js 24 を使い、`npm ci --ignore-scripts`、`npm run check`、`npm test`、`npm run test:integration`、`npm run package` の順に実行します。統合テストは `VSCODE_EXECUTABLE_PATH` に実行ファイルを指定しない場合、VS Code 安定版をダウンロードします。画面のない Linux では `xvfb-run -a npm run test:integration` を使います。
-
-`package.json` のバージョンと一致する安定版タグ（例 `v0.0.10`）をプッシュすると、CI を再実行し、検証済み VSIX を添付した GitHub Release を作成します。Marketplace への公開は手動です。
-
-Biome で JavaScript・CSS・JSON を検査します。CI と同じ検査は `npm run check:biome`、整形のみは `npm run format`、Lint のみは `npm run lint`、整形と安全な自動修正は `npm run fix:biome` を実行してください。
-
-### 一覧と検索のパフォーマンステスト
-
-Google Chrome をインストールし、`npm run test:performance` を実行します。別の Chromium 実行ファイルを使う場合は `CHROME_PATH` にパスを指定できます。CI では Linux で実行し、結果を GitHub Actions のジョブ概要に表示します。
-
-500 件・11 列のテストデータを使い、外部 API の通信を含めずに DOM の更新からレイアウト計算までを測ります。2 回の予備実行後、7 回の中央値が一覧描画 300 ms、全件一致の検索 15 ms、111 件への絞り込み 25 ms、検索解除 75 ms のいずれかを超えると失敗します。件数や内容の不一致、検索中の行の再生成も検出します。
+[開発者向けガイド](https://github.com/noritaka1166/vscode-npm-dependency-manager/blob/main/CONTRIBUTING.ja.md)

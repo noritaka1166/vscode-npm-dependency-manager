@@ -84,18 +84,47 @@ test('npm の404は再試行しない', async (t) => {
   assert.equal(calls, 1);
 });
 
-test('OSVの初回タイムアウト後に再試行して復旧する', async (t) => {
-  let calls = 0;
-  mockFetch(t, async () => {
-    if (++calls === 1) return new Promise(() => {});
-    return { ok: true, json: async () => ({ results: [] }) };
+test('OSVのタイムアウト後にHTTPSで同じクエリを再送する', async (t) => {
+  const { EventEmitter } = require('node:events');
+  const { Readable } = require('node:stream');
+  const url = 'https://api.osv.dev/v1/querybatch';
+  const body = '{"queries":[]}';
+  const logs = [];
+  mockFetch(t, async () => new Promise(() => {}));
+  const transport = t.mock.method(require('node:https'), 'request', (target, options, callback) => {
+    assert.equal(target, url);
+    assert.equal(options.method, 'POST');
+    assert.equal(options.headers['content-type'], 'application/json');
+    const req = new EventEmitter();
+    req.end = (value) => {
+      assert.equal(value, body);
+      callback(Object.assign(Readable.from([Buffer.from('{"results":[]}')]), { statusCode: 200 }));
+    };
+    return req;
   });
-  const client = new NetworkClient({ timeoutMs: 1500 });
-  const response = await client.json('https://api.osv.dev/v1/querybatch', {
+  const client = new NetworkClient({ timeoutMs: 1500, log: (line) => logs.push(line) });
+  const response = await client.json(url, {
     method: 'POST',
-    body: '{"queries":[]}'
+    headers: { 'content-type': 'application/json' },
+    body
   });
-  assert.equal(calls, 2);
+  assert.equal(transport.mock.callCount(), 1);
   assert.deepEqual(response.results, []);
+  assert.match(logs.join(' '), /#2 https OK/);
   assert.equal(getEventListeners(client.controller.signal, 'abort').length, 0);
+});
+
+test('HTTPSへの切り替え後も停止できる', async (t) => {
+  const { EventEmitter } = require('node:events');
+  mockFetch(t, async () => {
+    throw Object.assign(new Error('reset'), { code: 'ECONNRESET' });
+  });
+  const client = new NetworkClient();
+  let signal;
+  t.mock.method(require('node:https'), 'request', (_, options) => {
+    signal = options.signal;
+    return Object.assign(new EventEmitter(), { end: () => client.cancel() });
+  });
+  await assert.rejects(client.json('https://registry.npmjs.org/example'), { name: 'AbortError' });
+  assert(signal.aborted);
 });

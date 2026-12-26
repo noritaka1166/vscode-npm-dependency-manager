@@ -43,6 +43,10 @@ function activate(context) {
   configureL10n(vscode.l10n);
   const output = vscode.window.createOutputChannel('npm Packages');
   context.subscriptions.push(output);
+  const http = vscode.workspace.getConfiguration('http');
+  output.appendLine(
+    `http.systemCertificates=${http.get('systemCertificates')} http.systemCertificatesNode=${http.get('systemCertificatesNode')}`
+  );
   const model = new NpmWorkspaceModel(context, (line) =>
     output.appendLine(`${new Date().toISOString()} ${line}`)
   );
