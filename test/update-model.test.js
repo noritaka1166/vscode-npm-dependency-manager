@@ -298,3 +298,21 @@ test('検索と複数フィルタを一括適用し、直後のCSV対象にも�
   await model.setFilters({});
   assert.equal(model.dependencies.length, 3);
 });
+
+test('サイドバーと絞り込みCSVは検索語とCVEの両方が一致した依存だけを含む', () => {
+  const { model } = createModel(new Map());
+  model.selectedPackageJson = '/app/package.json';
+  model.packageJson = {};
+  model.allDependencies = [
+    { name: 'alpha', description: 'HTTP client', securitySignals: { cves: ['CVE-2026-1234'] } },
+    { name: 'beta', description: 'HTTP client' },
+    { name: 'gamma', securitySignals: { cves: ['CVE-2026-1234'] } }
+  ];
+  model.searchQuery = 'cve-2026-1234 http';
+  model.applyDependencyView(false);
+  assert.equal(model.dependencies.map((entry) => entry.name).join(','), 'alpha');
+  const csv = model.createDependencyReportCsv('filtered');
+  assert.match(csv, /alpha/);
+  assert.doesNotMatch(csv, /beta|gamma/);
+  assert.match(model.createDependencyReportCsv('all'), /gamma/);
+});

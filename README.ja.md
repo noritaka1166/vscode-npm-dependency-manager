@@ -13,7 +13,8 @@ npm-dependency-manager は、VS Code の中で npm dependencies を確認する�
 - 更新アクションとパッケージ詳細のインストールコマンドは、検出したパッケージマネージャーに合わせて切り替わります。
 - 選択中の `package.json` に含まれるパッケージだけをサイドバーに表示します。
 - サイドバーでパッケージを展開し、npm registry metadata から transitive dependencies を確認できます。
-- パッケージ名や説明文を、metadata の再取得なしで検索できます。
+- パッケージ名と説明文を対象に、空白で区切ったすべての語を順不同で検索できます。たとえば `http client` なら、名前に `http`、説明文に `client` があるパッケージも表示します。
+- 完全な CVE・GHSA 番号を入力すると、直接依存またはその推移的な依存から該当する脆弱性が検出されたパッケージに絞り込めます。検索語と番号は併用でき、検索時に追加の通信は行いません。
 - `dependencies`、`devDependencies`、脆弱性あり、deprecated、audit 未確認、問題なし、更新候補でフィルタできます。
 - 検索語とフィルタ条件をワークスペースごとに保存します。
 - dependency list に license を表示し、検出された license でフィルタできます。

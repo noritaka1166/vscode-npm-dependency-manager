@@ -147,8 +147,8 @@
       <nav class="overview" aria-label="Quick views">${renderOverview()}</nav>
       <section class="controlPanel" aria-label="Search and filters">
         <div class="searchToolbar">
-          <label class="field searchField"><span class="srOnly">Search packages</span>
-            <input id="searchInput" type="search" value="${escapeAttr(state.searchQuery)}" placeholder="Search by name or description…" aria-keyshortcuts="/">
+          <label class="field searchField"><span class="srOnly">Search by package name, description, CVE or GHSA. All terms must match.</span>
+            <input id="searchInput" type="search" value="${escapeAttr(state.searchQuery)}" placeholder="Name, description, CVE or GHSA…" aria-keyshortcuts="/">
           </label>
           <label class="field sortField"><span class="srOnly">Sort packages</span>
             <select id="sortSelect" aria-label="Sort packages">
@@ -378,12 +378,9 @@
   }
 
   function getVisibleDependencies() {
-    const query = String(state.searchQuery || '').trim().toLowerCase();
     const typed = state.dependencies.filter((dependency) => state.filter === 'all' || dependency.type === state.filter);
     const filtered = filterByLicense(filterByUpdate(filterByRisk(typed, state.riskFilter), state.updateFilter), state.licenseFilter);
-    const matching = filtered.filter((dependency) => {
-      return dependency.name.toLowerCase().includes(query) || String(dependency.description || '').toLowerCase().includes(query);
-    });
+    const matching = filterDependencyEntries(filtered, state.searchQuery);
     const priority = (dependency) => {
       if (state.sortBy === 'updates') {
         return {major:3,minor:2,patch:1}[dependency.updateType] || 0;

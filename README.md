@@ -13,7 +13,8 @@ npm-dependency-manager helps you inspect npm dependencies without leaving VS Cod
 - Uses the detected package manager for update actions and package detail install commands.
 - Shows only the selected `package.json` dependencies in the sidebar.
 - Expands packages in the sidebar to browse transitive dependencies from npm registry metadata.
-- Searches package names and descriptions without refetching registry data.
+- Searches package names and descriptions for all space-separated terms in any order. For example, `http client` can match `http` in the name and `client` in the description.
+- Enter a complete CVE or GHSA ID to find packages with a matching direct or transitive advisory. Combine IDs with search terms without making additional network requests.
 - Filters by `dependencies`, `devDependencies`, vulnerable packages, deprecated packages, unknown audit state, healthy packages, and update candidates.
 - Remembers search and filter selections per workspace.
 - Shows package licenses in the dependency list and filters by detected license.

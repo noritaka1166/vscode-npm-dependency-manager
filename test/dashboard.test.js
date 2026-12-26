@@ -12,6 +12,7 @@ function dashboard(overrides = {}) {
     document: { getElementById: (id) => id === 'app' ? app : undefined, addEventListener() {} },
     window: { location: { origin: 'https://webview.test' }, addEventListener() {} }
   };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../media/dependency-search.js'), 'utf8'), context);
   vm.runInNewContext(source.replace('  vscode.postMessage({ type: \'ready\' });',
     '  globalThis.dashboard = { state, getVisibleDependencies, renderActiveFilters, renderUpdateStatus, renderPackageCard, renderRisk, renderSecurity };'), context);
   Object.assign(context.dashboard.state, overrides);
@@ -82,4 +83,28 @@ test('成功結果は詳細を折りたたみ、失敗の説明は最初から�
   ui.state.updateResult.status = 'failed';
   assert(ui.renderUpdateStatus().includes('<details open'));
   assert(ui.renderUpdateStatus().includes('Resolved version unavailable'));
+});
+
+test('複数語は名前と説明をまたいで順不同で検索し、空白だけなら全件表示する', () => {
+  const ui = dashboard({ dependencies: packages, searchQuery: ' CLIENT　 alpha  http ' });
+  assert.equal(ui.getVisibleDependencies().map((entry) => entry.name).join(','), 'alpha');
+  ui.state.searchQuery = '  ';
+  assert.equal(ui.getVisibleDependencies().length, packages.length);
+});
+
+test('CVE・GHSAは説明文や番号の部分一致を除き、直接・推移的な検出結果から探す', () => {
+  const ui = dashboard({ dependencies: [
+    { ...packages[0], vulnerabilities: [{ id: 42, url: 'https://github.com/advisories/GHSA-abcd-1234-5678' }] },
+    { ...packages[1], transitiveOsvVulnerabilities: [{ aliases: ['CVE-2026-1234'], id: 'GHSA-abcd-1234-5678' }] },
+    { ...packages[2], description: 'CVE-2026-1234', transitiveVulnerabilities: [{ cves: ['CVE-2026-12345'] }] },
+    { ...packages[3], osvVulnerabilities: [{ id: 'CVE-2026-1234' }] }
+  ] });
+  const search = (searchQuery) => {
+    ui.state.searchQuery = searchQuery;
+    return ui.getVisibleDependencies().map((entry) => entry.name).join(',');
+  };
+  assert.equal(search('ghsa-abcd-1234-5678'), 'alpha,beta');
+  assert.equal(search('CVE-2026-1234'), 'beta,delta');
+  assert.equal(search('http cve-2026-1234 GHSA-abcd-1234-5678'), 'beta');
+  assert.equal(search('CVE-2026-12345'), 'gamma');
 });

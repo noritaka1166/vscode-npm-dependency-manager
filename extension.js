@@ -7,6 +7,7 @@ const { normalizeRepositoryUrl } = require('./lib/repository');
 const { PACKAGE_MANAGERS, createPackageInstallCommand, detectPackageManager } = require('./lib/package-manager');
 const { createCycloneDxSbom, createSpdxSbom } = require('./lib/sbom');
 const { createDependencyReportCsv } = require('./lib/dependency-report');
+const { filterDependencyEntries } = require('./media/dependency-search');
 const { DependencyUpdater } = require('./lib/dependency-update');
 const { resolveLockDependency } = require('./lib/lock-dependency');
 const { NetworkClient, isCancellation } = require('./lib/network');
@@ -988,6 +989,7 @@ class DashboardPanel {
   getHtml(webview) {
     const nonce = getNonce();
     const domPurifyScriptUri = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, 'node_modules', 'dompurify', 'dist', 'purify.min.js'));
+    const searchUri = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, 'media', 'dependency-search.js'));
     const scriptUri = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, 'media', 'main.js'));
     const styleUri = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, 'media', 'styles.css'));
 
@@ -1003,6 +1005,7 @@ class DashboardPanel {
 <body>
   <main id="app"></main>
   <script nonce="${nonce}" src="${domPurifyScriptUri}"></script>
+  <script nonce="${nonce}" src="${searchUri}"></script>
   <script nonce="${nonce}" src="${scriptUri}"></script>
 </body>
 </html>`;
@@ -1197,17 +1200,6 @@ function collectDependencyEntries(packageJson, filter) {
       }))
     )
     .sort((a, b) => a.name.localeCompare(b.name));
-}
-
-function filterDependencyEntries(entries, searchQuery) {
-  const query = String(searchQuery || '').trim().toLowerCase();
-  if (!query) {
-    return entries;
-  }
-
-  return entries.filter((entry) => {
-    return entry.name.toLowerCase().includes(query) || String(entry.description || '').toLowerCase().includes(query);
-  });
 }
 
 function filterDependencyType(entries, filter) {

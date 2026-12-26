@@ -1,5 +1,9 @@
 # Change Log
 
+## Unreleased
+
+- Added multi-word search and exact CVE and GHSA matching across direct and transitive advisories in the dashboard, sidebar and filtered CSV exports.
+
 ## 0.0.10
 
 - Added update-target selection for the latest version within the declared range, the registry latest release, or any published version, including prereleases and older releases.
