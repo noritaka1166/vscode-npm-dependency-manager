@@ -162,13 +162,15 @@ export class DashboardPanel {
               if (entry) await this.showPackage(entry.name, entry);
             } else await this.showPackage(message.name);
             break;
-          case 'runBatch': {
+          case 'runBatch':
+          case 'uninstall': {
+            const uninstall = message.type === 'uninstall';
             const model = this.model;
             const indices = message.indices;
             const selected = model.selectedPackageJson;
             if (
               !selected ||
-              model.offline ||
+              (model.offline && !uninstall) ||
               model.isLoading ||
               model.viewRevision !== message.viewRevision ||
               message.packageJsonPath !== model.selectedPackageJson ||
@@ -177,7 +179,10 @@ export class DashboardPanel {
               indices.length > model.allDependencies.length ||
               new Set(indices).size !== indices.length ||
               !indices.every(
-                (i) => Number.isSafeInteger(i) && model.allDependencies[i]?.batchEligible
+                (i) =>
+                  Number.isSafeInteger(i) &&
+                  model.allDependencies[i] &&
+                  (uninstall || model.allDependencies[i].batchEligible)
               )
             ) {
               throw new Error(t('The selected project changed. Choose the dependency again.'));
@@ -189,7 +194,8 @@ export class DashboardPanel {
                   ...entry,
                   packageJsonPath: entry.projectPath || selected
                 };
-              })
+              }),
+              uninstall ? 'uninstall' : 'update'
             );
             break;
           }

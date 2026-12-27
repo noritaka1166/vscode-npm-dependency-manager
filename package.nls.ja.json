@@ -7,5 +7,6 @@
   "exportSbom": "npm Packages: SBOM をエクスポート",
   "exportCsv": "npm Packages: 依存関係レポートを CSV で出力",
   "openPackage": "npm Packages: パッケージを開く",
-  "copyPackageInfo": "パッケージ情報をコピー…"
+  "copyPackageInfo": "パッケージ情報をコピー…",
+  "uninstall": "アンインストール"
 }

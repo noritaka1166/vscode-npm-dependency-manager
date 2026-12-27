@@ -108,6 +108,7 @@ async function main() {
         setState() {},
         postMessage(message) {
           if (message.type === 'setOffline') window.offlineRequest = message.enabled;
+          if (message.type === 'uninstall') window.removed = message.indices;
           if (message.type === 'runBatch') window.batch = message.indices;
         }
       });
@@ -157,6 +158,11 @@ async function main() {
     await page.keyboard.press('Enter');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'dependenciesTitle');
     await page.click('#batchRun');
+    await page.click('#batchRemove');
+    assert.deepEqual(
+      await page.evaluate(() => window.removed),
+      await page.evaluate(() => window.batch)
+    );
     assert.deepEqual(
       (await page.evaluate(() => window.batch)).sort((a, b) => a - b),
       Array.from({ length: 500 }, (_, i) => i).filter((i) => String(i).startsWith('2'))

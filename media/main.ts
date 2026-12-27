@@ -50,7 +50,7 @@
   const defaultVisibleColumns = ['current', 'latest', 'update', 'risk', 'action'];
   const compactView = window.matchMedia?.('(max-width: 820px)');
   const renderedRows = new Map();
-  const selectedUpdates = new Set<number>();
+  const selectedPackages = new Set<number>();
   const batchIndices = new Map();
   let searchTimer: ReturnType<typeof setTimeout>;
   let loadTimer: ReturnType<typeof setTimeout>;
@@ -166,10 +166,10 @@
     }
 
     if (message.type === 'state') {
-      selectedUpdates.clear();
+      selectedPackages.clear();
       batchIndices.clear();
       message.dependencies?.forEach((entry, index) => {
-        if (entry.batchEligible) batchIndices.set(entry, index);
+        batchIndices.set(entry, index);
       });
       state = {
         ...state,
@@ -326,6 +326,7 @@
             ? `<div class="batchBar">
           <label><input type="checkbox" id="batchAll"> ${t('Select visible updates')}</label>
           <button class="secondaryButton compactButton" id="batchRun" disabled>${t('Update selected ({0})…', 0)}</button>
+          <button class="secondaryButton compactButton" id="batchRemove" disabled>${t('Uninstall selected ({0})…', 0)}</button>
         </div>`
             : ''
         }
@@ -401,26 +402,30 @@
       if (event.key === 'Escape') setViewFilters({ searchQuery: '' });
     });
     document.getElementById('batchAll')?.addEventListener('change', (event) => {
-      selectedUpdates.clear();
+      selectedPackages.clear();
       if ((event.target as HTMLInputElement).checked)
         for (const entry of getVisibleDependencies())
-          if (batchIndices.has(entry)) selectedUpdates.add(batchIndices.get(entry));
+          if (entry.batchEligible) selectedPackages.add(batchIndices.get(entry));
       syncBatch();
     });
-    document.getElementById('batchRun')?.addEventListener('click', () => {
-      if (!selectedUpdates.size || state.updateBusy || state.isLoading) return;
-      vscode.postMessage({
-        type: 'runBatch',
-        indices: [...selectedUpdates],
-        viewRevision: state.viewRevision,
-        packageJsonPath: state.selectedPackageJson
+    for (const [id, type] of [
+      ['batchRun', 'runBatch'],
+      ['batchRemove', 'uninstall']
+    ] as const)
+      document.getElementById(id)?.addEventListener('click', () => {
+        if (!selectedPackages.size || state.updateBusy || state.isLoading) return;
+        vscode.postMessage({
+          type,
+          indices: [...selectedPackages],
+          viewRevision: state.viewRevision,
+          packageJsonPath: state.selectedPackageJson
+        });
       });
-    });
     requiredElement('dependencyTable').addEventListener('change', (event) => {
       const value = (event.target as HTMLElement).dataset.batchIndex;
       if (value === undefined) return;
-      if ((event.target as HTMLInputElement).checked) selectedUpdates.add(Number(value));
-      else selectedUpdates.delete(Number(value));
+      if ((event.target as HTMLInputElement).checked) selectedPackages.add(Number(value));
+      else selectedPackages.delete(Number(value));
       syncBatch();
     });
     indexRenderedRows(visibleDependencies);
@@ -645,30 +650,30 @@
     const all = document.getElementById('batchAll') as HTMLInputElement;
     const run = document.getElementById('batchRun') as HTMLButtonElement;
     if (!all || !run) return;
-    const eligible = new Set(
-      (visible || getVisibleDependencies())
-        .filter((entry) => batchIndices.has(entry))
-        .map((entry) => batchIndices.get(entry))
-    );
-    for (const index of selectedUpdates) if (!eligible.has(index)) selectedUpdates.delete(index);
-    const count = selectedUpdates.size;
-    all.checked = count > 0 && count === eligible.size;
-    all.indeterminate = count > 0 && count < eligible.size;
-    all.disabled = Boolean(state.updateBusy) || !eligible.size;
-    run.disabled = Boolean(state.updateBusy) || !count;
-    run.textContent = state.updateBusy
-      ? t('Updating dependency…')
-      : t('Update selected ({0})…', count);
+    const remove = document.getElementById('batchRemove') as HTMLButtonElement;
+    const rows = visible || getVisibleDependencies();
+    const indices = new Set(rows.map((entry) => batchIndices.get(entry)));
+    for (const index of selectedPackages) if (!indices.has(index)) selectedPackages.delete(index);
+    const count = selectedPackages.size;
+    const updates = rows.filter((entry) => entry.batchEligible);
+    const checked = updates.filter((entry) => selectedPackages.has(batchIndices.get(entry))).length;
+    all.checked = checked > 0 && checked === updates.length;
+    all.indeterminate = checked > 0 && checked < updates.length;
+    all.disabled = Boolean(state.updateBusy) || !updates.length;
+    remove.disabled = Boolean(state.updateBusy) || !count;
+    remove.textContent = t('Uninstall selected ({0})…', count);
+    run.disabled = Boolean(state.updateBusy) || !count || checked !== count;
+    run.textContent = state.updateBusy ? t('Working…') : t('Update selected ({0})…', checked);
     document.querySelectorAll<HTMLInputElement>('[data-batch-index]').forEach((input) => {
-      input.checked = selectedUpdates.has(Number(input.dataset.batchIndex));
+      input.checked = selectedPackages.has(Number(input.dataset.batchIndex));
       input.disabled = Boolean(state.updateBusy);
     });
   }
 
   function batchCheckbox(entry) {
-    if (!entry.batchEligible || state.isLoading) return '';
+    if (!batchIndices.has(entry) || state.isLoading) return '';
     const label = t(
-      'Select {0} for update',
+      'Select {0}',
       entry.projectLabel ? `${entry.name} · ${entry.projectLabel}` : entry.name
     );
     return `<input type="checkbox" data-batch-index="${batchIndices.get(entry)}" aria-label="${escapeAttr(label)}">`;

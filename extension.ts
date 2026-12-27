@@ -26,7 +26,10 @@ function activate(context: vscode.ExtensionContext) {
   const panel = new DashboardPanel(context, model);
   watchProjectFiles(context, model, panel);
   const tree = new DependenciesTreeProvider(model);
-  const treeView = vscode.window.createTreeView(VIEW_ID, { treeDataProvider: tree });
+  const treeView = vscode.window.createTreeView(VIEW_ID, {
+    treeDataProvider: tree,
+    canSelectMany: true
+  });
 
   context.subscriptions.push(
     model,
@@ -56,6 +59,20 @@ function activate(context: vscode.ExtensionContext) {
     }),
     vscode.commands.registerCommand('workspaceNpmSidebar.exportCsv', async () => {
       await panel.exportCsv();
+    }),
+    vscode.commands.registerCommand('workspaceNpmSidebar.uninstall', async (item, selection) => {
+      const items = Array.isArray(selection) && selection.includes(item) ? selection : [item];
+      if (items.some((node) => node?.contextValue !== 'dependency')) {
+        vscode.window.showWarningMessage(t('Select direct dependencies only.'));
+        return;
+      }
+      await panel.updater.runBatch(
+        items.map(({ dependency, packageJsonPath }) => ({
+          ...dependency,
+          packageJsonPath
+        })),
+        'uninstall'
+      );
     }),
     vscode.commands.registerCommand('workspaceNpmSidebar.copyPackageInfo', async (item) => {
       const manager = model.packageManager;

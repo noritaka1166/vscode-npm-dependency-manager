@@ -29,12 +29,12 @@ function getUpdateTargets(registry: RegistryVersions, range: string) {
   };
 }
 
+function isPackageName(name: string) {
+  return /^(?:@[a-z0-9._-]+\/)?[a-z0-9][a-z0-9._-]*$/i.test(name);
+}
+
 function isRegistryDependency(name: string, range: string) {
-  return (
-    /^(?:@[a-z0-9._-]+\/)?[a-z0-9][a-z0-9._-]*$/i.test(name) &&
-    typeof range === 'string' &&
-    Boolean(semver.validRange(range))
-  );
+  return isPackageName(name) && typeof range === 'string' && Boolean(semver.validRange(range));
 }
 
 function canBatchUpdate(entry: Dependency) {
@@ -263,7 +263,11 @@ class DependencyUpdater {
     }
   }
 
-  async runBatch(entries: (Dependency & { packageJsonPath: string })[]) {
+  async runBatch(
+    entries: (Dependency & { packageJsonPath: string })[],
+    operation: 'update' | 'uninstall' = 'update'
+  ) {
+    const uninstall = operation === 'uninstall';
     const { vscode } = this;
     if (this.busy || this.disposed || !entries.length) return;
     this.busy = true;
@@ -275,7 +279,9 @@ class DependencyUpdater {
         throw new Error(t('Trust this workspace before running dependency updates.'));
       const changed = () =>
         new Error(
-          t('package.json or the package manager changed. Choose the update target again.')
+          uninstall
+            ? t('The dependency or project changed. Select the packages again.')
+            : t('package.json or the package manager changed. Choose the update target again.')
         );
       type Group = {
         context: UpdateContext;
@@ -287,21 +293,26 @@ class DependencyUpdater {
       for (const entry of entries) {
         const { name, packageJsonPath, type, latestVersion } = entry;
         const id = JSON.stringify([packageJsonPath, name]);
-        if (!latestVersion || seen.has(id) || !canBatchUpdate(entry)) throw changed();
+        if (seen.has(id) || !isPackageName(name)) throw changed();
         seen.add(id);
         const context = await this.host.getContext(name, packageJsonPath, cache);
         if (
           context.type !== type ||
           context.range !== entry.currentVersion ||
-          context.resolvedVersion !== entry.resolvedVersion
+          (!uninstall && context.resolvedVersion !== entry.resolvedVersion)
         )
           throw changed();
+        const key = JSON.stringify([packageJsonPath, uninstall ? null : type]);
+        const group: Group = groups.get(key) ?? { context, items: [] };
+        groups.set(key, group);
+        if (uninstall) {
+          group.items.push({ context, specifier: name, line: name });
+          continue;
+        }
+        if (!latestVersion || !canBatchUpdate(entry)) throw changed();
         const registry = await this.host.getRegistry(name);
         const manifest = registry.versions?.[latestVersion];
         if (registry.latestVersion !== latestVersion || !manifest) throw changed();
-        const key = JSON.stringify([packageJsonPath, type]);
-        const group: Group = groups.get(key) ?? { context, items: [] };
-        groups.set(key, group);
         const warnings = [
           manifest.engines?.node ? t('Required Node.js: {0}', manifest.engines.node) : '',
           manifest.deprecated ? t('Deprecated: {0}', manifest.deprecated) : ''
@@ -319,14 +330,16 @@ class DependencyUpdater {
       const detail = Array.from(groups.values(), ({ context, items }) =>
         [
           t('Project: {0}', context.packageJsonPath),
-          `${context.packageManager.id} · ${context.type}`,
+          uninstall ? context.packageManager.id : `${context.packageManager.id} · ${context.type}`,
           ...items.map((item) => item.line)
         ].join('\n')
       ).join('\n\n');
       if (this.disposed) return;
-      const action = t('Run updates');
+      const action = uninstall ? t('Uninstall') : t('Run updates');
       const choice = await vscode.window.showWarningMessage(
-        t('Update {0} dependencies to latest?', entries.length),
+        uninstall
+          ? t('Uninstall {0} packages?', entries.length)
+          : t('Update {0} dependencies to latest?', entries.length),
         { modal: true, detail },
         action
       );
@@ -354,7 +367,8 @@ class DependencyUpdater {
         started = true;
         const code = await this.launch(
           context,
-          items.map((item) => item.specifier)
+          items.map((item) => item.specifier),
+          operation
         );
         if (code !== 0)
           throw new Error(
@@ -369,17 +383,26 @@ class DependencyUpdater {
       }
       if (!this.disposed)
         vscode.window.showInformationMessage(
-          t('Update commands succeeded for {0} dependencies.', completed)
+          uninstall
+            ? t('Uninstalled {0} packages.', completed)
+            : t('Update commands succeeded for {0} dependencies.', completed)
         );
     } catch (error) {
       if (!this.disposed)
         vscode.window.showErrorMessage(
-          t(
-            'Batch update stopped. Completed {0} of {1}. {2}',
-            completed,
-            entries.length,
-            error instanceof Error ? error.message : String(error)
-          )
+          uninstall
+            ? t(
+                'Uninstall stopped. Completed {0} of {1}. {2}',
+                completed,
+                entries.length,
+                error instanceof Error ? error.message : String(error)
+              )
+            : t(
+                'Batch update stopped. Completed {0} of {1}. {2}',
+                completed,
+                entries.length,
+                error instanceof Error ? error.message : String(error)
+              )
         );
     } finally {
       if (started && !this.disposed) {
@@ -399,18 +422,24 @@ class DependencyUpdater {
     }
   }
 
-  async launch(context: UpdateContext, specifiers: string[]) {
+  async launch(
+    context: UpdateContext,
+    specifiers: string[],
+    operation: 'update' | 'uninstall' = 'update'
+  ) {
     const { vscode } = this;
-    const { executable, args } = createPackageInstallArguments(
-      context.packageManager,
-      specifiers,
-      context.type
-    );
+    const { id } = context.packageManager;
+    const { executable, args } =
+      operation === 'uninstall'
+        ? { executable: id, args: [id === 'npm' ? 'uninstall' : 'remove', ...specifiers] }
+        : createPackageInstallArguments(context.packageManager, specifiers, context.type);
     const task = new vscode.Task(
       { type: 'npm-dependency-manager', updateId: randomUUID() },
       vscode.workspace.getWorkspaceFolder(vscode.Uri.file(context.packageJsonPath)) ||
         vscode.TaskScope.Workspace,
-      t('Update {0}', specifiers.join(', ')),
+      operation === 'uninstall'
+        ? t('Uninstall {0}', specifiers.join(', '))
+        : t('Update {0}', specifiers.join(', ')),
       'npm Packages',
       new vscode.ShellExecution(executable, args, { cwd: path.dirname(context.packageJsonPath) }),
       []

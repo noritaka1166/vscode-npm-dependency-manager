@@ -204,7 +204,7 @@ export type DashboardCommand =
   | { type: 'setVisibleColumns'; columns: string[] }
   | { type: 'setColumnWidths'; widths: Record<string, number> }
   | {
-      type: 'runBatch';
+      type: 'runBatch' | 'uninstall';
       indices: number[];
       viewRevision: number | undefined;
       packageJsonPath: string;

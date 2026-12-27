@@ -293,5 +293,15 @@
   "{0} CVE listed in CISA Known Exploited Vulnerabilities.": "CISA の悪用が確認された脆弱性リストに CVE が {0} 件掲載されています。",
   "{0} CVEs listed in CISA Known Exploited Vulnerabilities.": "CISA の悪用が確認された脆弱性リストに CVE が {0} 件掲載されています。",
   "CISA decision points available for {0} CVE.": "CVE {0} 件に CISA の判断情報があります。",
-  "CISA decision points available for {0} CVEs.": "CVE {0} 件に CISA の判断情報があります。"
+  "CISA decision points available for {0} CVEs.": "CVE {0} 件に CISA の判断情報があります。",
+  "Uninstall": "アンインストール",
+  "Uninstall {0}": "{0} をアンインストール",
+  "Uninstall selected ({0})…": "選択したパッケージをアンインストール ({0})…",
+  "Select {0}": "{0} を選択",
+  "Uninstall {0} packages?": "{0} 件のパッケージをアンインストールしますか？",
+  "Uninstalled {0} packages.": "{0} 件のパッケージをアンインストールしました。",
+  "Uninstall stopped. Completed {0} of {1}. {2}": "アンインストールを停止しました。{1} 件中 {0} 件が完了しました。{2}",
+  "Select direct dependencies only.": "直接依存のみを選択してください。",
+  "Working…": "処理中…",
+  "The dependency or project changed. Select the packages again.": "依存関係またはプロジェクトが変更されました。パッケージを選択し直してください。"
 }

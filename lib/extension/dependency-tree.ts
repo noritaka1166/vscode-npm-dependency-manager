@@ -79,14 +79,25 @@ export class DependenciesTreeProvider {
       ];
     }
 
-    return this.model.dependencies.map((dependency) => new DependencyTreeItem(dependency, []));
+    return this.model.dependencies.map(
+      (dependency) =>
+        new DependencyTreeItem(
+          dependency,
+          [],
+          dependency.projectPath || this.model.selectedPackageJson
+        )
+    );
   }
 }
 
 class DependencyTreeItem extends vscode.TreeItem {
   ancestry: string[];
   dependency: Dependency & { dependencyPath: string };
-  constructor(dependency, ancestry) {
+  constructor(
+    dependency,
+    ancestry,
+    readonly packageJsonPath?: string
+  ) {
     super(
       dependency.name,
       dependency.projectPath

@@ -7,5 +7,6 @@
   "exportSbom": "npm Packages: Export SBOM",
   "exportCsv": "npm Packages: Export Dependency Report CSV",
   "openPackage": "npm Packages: Open Package",
-  "copyPackageInfo": "Copy Package Info…"
+  "copyPackageInfo": "Copy Package Info…",
+  "uninstall": "Uninstall"
 }

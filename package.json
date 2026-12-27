@@ -99,6 +99,11 @@
     },
     "commands": [
       {
+        "command": "workspaceNpmSidebar.uninstall",
+        "category": "npm Packages",
+        "title": "%uninstall%"
+      },
+      {
         "command": "workspaceNpmSidebar.show",
         "title": "%show%",
         "icon": "$(dashboard)"
@@ -140,7 +145,18 @@
           "group": "navigation@2"
         }
       ],
+      "commandPalette": [
+        {
+          "command": "workspaceNpmSidebar.uninstall",
+          "when": "false"
+        }
+      ],
       "view/item/context": [
+        {
+          "command": "workspaceNpmSidebar.uninstall",
+          "when": "view == workspaceNpmSidebar.dependenciesView && viewItem == dependency",
+          "group": "modification"
+        },
         {
           "command": "workspaceNpmSidebar.copyPackageInfo",
           "when": "view == workspaceNpmSidebar.dependenciesView && (viewItem == dependency || viewItem == transitiveDependency)",

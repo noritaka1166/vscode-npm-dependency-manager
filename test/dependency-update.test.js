@@ -377,3 +377,50 @@ test('一括更新で確認をキャンセル、未信頼、重複、対象変�
     assert.equal(calls.refresh, 0);
   }
 });
+
+test('アンインストールは更新の有無を問わずプロジェクト単位でまとめる', async () => {
+  for (const id of ['npm', 'pnpm', 'yarn', 'bun']) {
+    const { updater, rows, calls, host } = batchHarness({
+      confirm: () => 'Uninstall',
+      context: { packageManager: { id } }
+    });
+    host.getRegistry = () => assert.fail('不要なレジストリ照会');
+    rows[0].latestVersion = undefined;
+    rows[1].name = '@scope/two';
+    await updater.runBatch(rows, 'uninstall');
+    const command = id === 'npm' ? 'uninstall' : 'remove';
+    assert.deepEqual(
+      calls.tasks.map(({ execution: e }) => [e.command, e.settings.cwd, ...e.args]),
+      [
+        [id, '/a', command, 'one', '@scope/two', 'three'],
+        [id, '/b', command, 'one']
+      ]
+    );
+    assert.match(calls.notices[0].detail, /@scope\/two/);
+    assert.equal(calls.refresh, 1);
+  }
+});
+
+test('アンインストールはキャンセル、未信頼、不正な名前、確認後の変更で実行しない', async () => {
+  for (const scenario of ['cancel', 'trust', 'name', 'changed']) {
+    const { updater, rows, calls, vscode, context } = batchHarness({
+      confirm: () => {
+        if (scenario === 'changed') context.manifestSignature = 'changed';
+        return scenario === 'cancel' ? 'Cancel' : 'Uninstall';
+      }
+    });
+    if (scenario === 'trust') vscode.workspace.isTrusted = false;
+    if (scenario === 'name') rows[0].name = '--global';
+    await updater.runBatch([rows[0]], 'uninstall');
+    assert.equal(calls.tasks.length, 0);
+    assert.equal(calls.refresh, 0);
+  }
+});
+
+test('削除失敗時も一覧を更新し後続プロジェクトを処理しない', async () => {
+  const { updater, rows, calls } = batchHarness({ confirm: () => 'Uninstall', exitCode: 1 });
+  await updater.runBatch(rows, 'uninstall');
+  assert.equal(calls.tasks.length, 1);
+  assert.equal(calls.refresh, 1);
+  assert.equal(calls.notices.at(-1).kind, 'error');
+});
