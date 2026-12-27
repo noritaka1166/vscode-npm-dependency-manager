@@ -11,6 +11,8 @@ function createModel(files, storage = new Map()) {
   const documents = [];
   const vscode = {
     TreeItem: class {},
+    TreeItemCollapsibleState: { None: 0, Collapsed: 1 },
+    ThemeIcon: class {},
     EventEmitter: class {
       event() {}
       fire() {}
@@ -77,6 +79,7 @@ function createModel(files, storage = new Map()) {
     documents,
     vscode,
     renderReadmeHtml: loadHost('./readme').renderReadmeHtml,
+    Tree: loadHost('./dependency-tree').DependenciesTreeProvider,
     Panel: loadHost('./dashboard-panel').DashboardPanel
   };
 }
@@ -890,4 +893,18 @@ test('前回の脆弱性はプロジェクト別に分離し、期限切れの�
   saved[0][1].cachedAt = 0;
   const restored = new DashboardCache(storage, () => a.projectPath);
   assert(!restored.preview(a).previousVersion);
+});
+
+test('サイドバーの展開時に間接依存を表示し検索で絞り込める', async () => {
+  const { model, Tree } = createModel(new Map());
+  model.getPackageDependencies = async () => [{ name: 'first' }, { name: 'second' }];
+  const tree = new Tree(model);
+  const parent = { dependency: { name: 'root' }, ancestry: [] };
+  const children = await tree.getChildren(parent);
+  assert.equal(children.length, 2);
+  assert.equal(children[0].contextValue, 'transitiveDependency');
+  model.searchQuery = 'second';
+  const filtered = await tree.getChildren(parent);
+  assert.equal(filtered.length, 1);
+  assert.equal(filtered[0].dependency.name, 'second');
 });

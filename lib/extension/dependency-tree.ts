@@ -5,6 +5,7 @@ import vscode = require('vscode');
 import { t } from '../l10n';
 import { isCancellation } from '../network';
 import type { Dependency } from '../types';
+import { filterDependencyEntries } from './dependency-filters';
 import { getErrorMessage } from './errors';
 
 export class DependenciesTreeProvider {

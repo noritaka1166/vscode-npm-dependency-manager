@@ -24,6 +24,7 @@ import type {
 import { ALL_PROJECTS, createWorkspaceArchive, mapLimited, scopedLock } from '../workspace';
 import {
   collectDependencyEntries,
+  filterDependencyEntries,
   filterDependencyLicense,
   filterDependencyRisk,
   filterDependencyType,
@@ -73,9 +74,6 @@ interface PreviousLoad {
   rows: Map<string, Dependency>;
   locks: Map<string, string | undefined>;
 }
-const { filterDependencyEntries } = require('../../media/dependency-search') as {
-  filterDependencyEntries: typeof globalThis.filterDependencyEntries;
-};
 const FILTER_STATE_KEY = 'workspaceNpmSidebar.filters';
 const REGISTRY_BASE_URL = 'https://registry.npmjs.org';
 const DOWNLOADS_API_BASE_URL = 'https://api.npmjs.org/downloads/point/last-week';

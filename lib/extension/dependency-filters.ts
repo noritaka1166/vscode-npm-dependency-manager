@@ -1,6 +1,10 @@
 import { t } from '../l10n';
 import type { Dependency, DependencyType, Manifest, Ranges } from '../types';
 
+export const { filterDependencyEntries } = require('../../media/dependency-search') as {
+  filterDependencyEntries: typeof globalThis.filterDependencyEntries;
+};
+
 export function collectDependencyEntries(packageJson: Manifest, filter: string): Dependency[] {
   const groups: [DependencyType, Ranges][] = [
     ['dependencies', packageJson.dependencies || {}],
