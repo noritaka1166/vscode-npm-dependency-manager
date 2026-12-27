@@ -1,18 +1,29 @@
 # Change Log
 
-## Unreleased
+## 0.1.0
 
-- Localized commands, the dependency tree, dashboard, package details and update prompts for Japanese and English using the VS Code display language.
+### Added
 
-- Recover missed dashboard updates, report registry failures and stop waiting when the extension host stops responding or registry lookups stall.
-
-- Show local dependencies before registry and security checks finish. Allow stopping a load and returning from a pending detail page.
-- Recover from workspace search and package detail failures. Stop retrying README paths after a network timeout.
-
+- Find potentially unused direct dependencies by scanning local source files, configuration and scripts. Review candidates and select which packages to uninstall.
+- Uninstall one or more direct dependencies from the sidebar or dashboard using npm, pnpm, Yarn or Bun. Confirm the projects and packages before running commands. The list refreshes afterwards.
+- Update multiple dependencies to the latest release across projects after reviewing version changes, major upgrades and compatibility warnings.
+- Browse all projects together, spot version differences, export a combined CSV report or download a ZIP of per-project SBOMs.
+- Work offline with cached package information. Refresh affected dependencies automatically when manifests or lockfiles change.
+- Search with multiple terms or exact CVE and GHSA identifiers across direct and transitive advisories in the dashboard, sidebar and filtered CSV reports.
 - Preview and copy package information from the dependency tree, package details or Command Palette.
-- Added dashboard and refresh actions to the sidebar toolbar. Open Package now offers a package picker from the Command Palette.
+- Added Japanese and English localization based on the VS Code display language.
 
-- Added multi-word search and exact CVE and GHSA matching across direct and transitive advisories in the dashboard, sidebar and filtered CSV exports.
+### Changed
+
+- Show local dependencies while registry and security checks run. You can stop loading or return to the list while package details load.
+- Group update and uninstall actions together, add horizontal scrolling controls and improve keyboard navigation in the dashboard.
+- Open the dashboard and refresh from the sidebar toolbar. The Open Package command now offers a package picker.
+- Improved lockfile resolution, vulnerability reporting and diagnostics for network failures.
+
+### Fixed
+
+- Fixed a `filterDependencyEntries is not defined` error when expanding a package in the sidebar.
+- Recover from missed dashboard updates, stalled registry requests and workspace search failures. Stop retrying README paths after a network timeout.
 
 ## 0.0.10
 

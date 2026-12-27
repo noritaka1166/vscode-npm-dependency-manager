@@ -8,7 +8,7 @@
 
 [日本語](README.ja.md)
 
-npm-dependency-manager helps you inspect npm dependencies without leaving VS Code. It finds `package.json` files in the current workspace, shows the selected package list in the activity bar, and opens a richer dashboard in the editor for updates, lockfile data, README content, downloads, and security signals.
+Use npm-dependency-manager to inspect, update and uninstall npm dependencies in VS Code. Compare versions across projects, review vulnerabilities and find packages that may be unused.
 
 The extension follows the VS Code display language. It supports Japanese and English, with English as the fallback. Run **Configure Display Language** in the Command Palette and restart VS Code to switch languages. Package READMEs and messages from external services keep their original language.
 
@@ -16,7 +16,7 @@ The extension follows the VS Code display language. It supports Japanese and Eng
 
 ## Review and export a monorepo
 
-When two or more manifests are detected, choose **Project → All projects**. Each direct dependency appears once per declaration, with its project path. Search by path or package name. Select a package name to open its project, or use the checkboxes to update across projects.
+When two or more manifests are detected, choose **Project → All projects**. Each direct dependency appears once per declaration, with its project path. Search by path or package name. Select a package name to open its project, or use the checkboxes to update or uninstall packages across projects.
 
 - **Export → Dependency report (CSV)** writes one file with a Project column. Choose all rows or the current search and filters.
 - **Export → SBOM per project (ZIP)** includes every detected project regardless of filters. Choose CycloneDX or SPDX. The archive's `index.json` maps manifest paths to JSON files.
@@ -44,9 +44,10 @@ The list shows local manifest and lockfile data first, followed by registry and 
 
 ## Features
 
+- Scans local source files and configuration for potentially unused direct dependencies and lets you select packages to remove.
 - Finds workspace `package.json` files and prefers the workspace root `package.json` by default.
 - Detects npm, pnpm, Yarn, or Bun from the `packageManager` field first, then from `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `bun.lock`, or `bun.lockb`.
-- Uses the detected package manager for update actions and package detail install commands.
+- Uses the detected package manager for updates, uninstalls and install commands shown in package details.
 - Shows only the selected `package.json` dependencies in the sidebar.
 - Expands packages in the sidebar to browse transitive dependencies from npm registry metadata.
 - Searches package names and descriptions for all space-separated terms in any order. For example, `http client` can match `http` in the name and `client` in the description.
@@ -78,7 +79,7 @@ The local scan looks for direct dependency names in source files, configuration 
 
 ## Uninstalling packages
 
-Select one or more direct dependencies in the sidebar and right-click **Uninstall**. In the dashboard, check the packages and choose **Uninstall**.
+Save the affected `package.json` files in a trusted workspace. Select one or more direct dependencies in the sidebar and right-click **Uninstall**. In the dashboard, check the packages and choose **Uninstall**.
 
 Review the projects and package names before confirming. The extension runs npm, Yarn, pnpm or Bun for each project and refreshes the list afterwards. A failure stops subsequent commands. Completed removals are kept.
 
@@ -145,6 +146,7 @@ No account, API key, or sign-in is required. The extension does not send your wo
 - `npm Packages: Export Dependency Report CSV`
 - `npm Packages: Open Package`
 - `npm Packages: Copy Package Info…`
+- `npm Packages: Find Unused Packages`
 
 ## Known Limitations
 
