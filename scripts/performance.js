@@ -108,6 +108,7 @@ async function main() {
         setState() {},
         postMessage(message) {
           if (message.type === 'setOffline') window.offlineRequest = message.enabled;
+          if (message.type === 'findUnused') window.scanRequested = true;
           if (message.type === 'uninstall') window.removed = message.indices;
           if (message.type === 'runBatch') window.batch = message.indices;
         }
@@ -157,6 +158,8 @@ async function main() {
     await page.locator('#skipToDependencies').focus();
     await page.keyboard.press('Enter');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'dependenciesTitle');
+    await page.click('#findUnused');
+    assert.equal(await page.evaluate(() => window.scanRequested), true);
     await page.click('#batchRun');
     await page.click('#batchRemove');
     assert.deepEqual(

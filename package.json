@@ -99,6 +99,11 @@
     },
     "commands": [
       {
+        "command": "workspaceNpmSidebar.findUnused",
+        "title": "%findUnused%",
+        "category": "npm Packages"
+      },
+      {
         "command": "workspaceNpmSidebar.uninstall",
         "category": "npm Packages",
         "title": "%uninstall%"
@@ -134,6 +139,11 @@
     ],
     "menus": {
       "view/title": [
+        {
+          "command": "workspaceNpmSidebar.findUnused",
+          "when": "view == workspaceNpmSidebar.dependenciesView",
+          "group": "modification"
+        },
         {
           "command": "workspaceNpmSidebar.show",
           "when": "view == workspaceNpmSidebar.dependenciesView",

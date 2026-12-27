@@ -70,6 +70,12 @@ The list shows local manifest and lockfile data first, followed by registry and 
 - Opens README external links through VS Code.
 - Includes cache controls and explicit refresh actions for registry, audit, README, dependency, and download data.
 
+## Finding unused packages
+
+Choose **Find unused packages** in the dashboard or the sidebar overflow menu. Check candidates, press Enter, and review the projects and names before confirming removal.
+
+The local scan looks for direct dependency names in source files, configuration and scripts under each selected project. It skips `@types/*` and `workspace:` declarations. Dynamic imports, implicit plugins and differently named CLI tools can be missed. Comments and nested projects can also make an unused package appear used.
+
 ## Uninstalling packages
 
 Select one or more direct dependencies in the sidebar and right-click **Uninstall**. In the dashboard, check the packages and choose **Uninstall selected**.

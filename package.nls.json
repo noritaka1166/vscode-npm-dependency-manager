@@ -8,5 +8,6 @@
   "exportCsv": "npm Packages: Export Dependency Report CSV",
   "openPackage": "npm Packages: Open Package",
   "copyPackageInfo": "Copy Package Info…",
-  "uninstall": "Uninstall"
+  "uninstall": "Uninstall",
+  "findUnused": "Find Unused Packages"
 }

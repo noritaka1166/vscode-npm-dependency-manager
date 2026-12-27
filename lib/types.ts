@@ -194,7 +194,16 @@ export interface ManifestSnapshot {
 export type UpdateCache = Map<string, ManifestSnapshot>;
 
 export type DashboardCommand =
-  | { type: 'ready' | 'stopLoading' | 'refreshAll' | 'exportCsv' | 'exportSbom' | 'backToList' }
+  | {
+      type:
+        | 'ready'
+        | 'stopLoading'
+        | 'findUnused'
+        | 'refreshAll'
+        | 'exportCsv'
+        | 'exportSbom'
+        | 'backToList';
+    }
   | { type: 'checkLoad'; revision: number | undefined }
   | { type: 'selectPackageJson'; path: string }
   | { type: 'setOffline'; enabled: boolean }

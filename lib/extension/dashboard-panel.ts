@@ -10,6 +10,7 @@ import { isCancellation } from '../network';
 import { copyPackageInfo, packageCopyItems } from '../package-copy';
 import type { Dependency } from '../types';
 import { getErrorMessage } from './errors';
+import { findUnused } from './unused-dependencies';
 
 const PANEL_TYPE = 'workspaceNpmSidebar.dashboard';
 const VISIBLE_COLUMNS_STATE_KEY = 'workspaceNpmSidebar.visibleColumns';
@@ -131,6 +132,9 @@ export class DashboardPanel {
             break;
           case 'stopLoading':
             this.model.stopLoading();
+            break;
+          case 'findUnused':
+            await this.findUnusedPackages();
             break;
           case 'refreshAll':
             await this.model.refreshFromNetwork();
@@ -313,6 +317,88 @@ export class DashboardPanel {
         vscode.workspace.asRelativePath(targetUri, false)
       )
     );
+  }
+
+  private scanning = false;
+
+  async findUnusedPackages() {
+    if (this.scanning || this.updater.busy) return;
+    const { model } = this;
+    const selected = model.selectedPackageJson;
+    const revision = model.viewRevision;
+    if (!selected || model.isLoading || !model.allDependencies.length) {
+      vscode.window.showInformationMessage(
+        model.isLoading
+          ? t('Loading packages. Try again shortly.')
+          : t('Select a package.json with dependencies first.')
+      );
+      return;
+    }
+    const groups = new Map<string, Dependency[]>();
+    for (const entry of model.allDependencies) {
+      const file = entry.projectPath || selected;
+      const group = groups.get(file) ?? [];
+      group.push(entry);
+      groups.set(file, group);
+    }
+    const stale = () =>
+      model.viewRevision !== revision || model.selectedPackageJson !== selected || model.isLoading;
+    this.scanning = true;
+    try {
+      const candidates = await vscode.window.withProgress(
+        {
+          location: vscode.ProgressLocation.Notification,
+          title: t('Scanning for unused packages…'),
+          cancellable: true
+        },
+        async (progress, token) => {
+          const results: (Dependency & { packageJsonPath: string })[] = [];
+          for (const [file, entries] of groups) {
+            progress.report({ message: vscode.workspace.asRelativePath(vscode.Uri.file(file)) });
+            const unused = await findUnused(file, entries, token);
+            if (token.isCancellationRequested) return;
+            if (stale()) break;
+            for (const entry of unused) results.push({ ...entry, packageJsonPath: file });
+          }
+          return results;
+        }
+      );
+      if (!candidates) return;
+      if (stale()) throw new Error(t('The selected project changed. Choose the dependency again.'));
+      if (!candidates.length) {
+        vscode.window.showInformationMessage(t('No unused candidates found in the scanned files.'));
+        return;
+      }
+      const picks = await vscode.window.showQuickPick(
+        candidates.map((entry) => ({
+          label: entry.name,
+          description: entry.type,
+          detail: entry.projectLabel || entry.packageJsonPath,
+          entry
+        })),
+        {
+          canPickMany: true,
+          matchOnDetail: true,
+          title: t('Possibly unused packages ({0})', candidates.length),
+          placeHolder: t(
+            'Select packages to uninstall. Check dynamic imports and implicit tool usage first.'
+          )
+        }
+      );
+      if (!picks?.length) return;
+      if (stale()) throw new Error(t('The selected project changed. Choose the dependency again.'));
+      await this.updater.runBatch(
+        picks.map((item) => item.entry),
+        'uninstall'
+      );
+    } catch (error) {
+      if (!isCancellation(error))
+        vscode.window.showErrorMessage(
+          t('Unused package scan failed: {0}', getErrorMessage(error))
+        );
+    } finally {
+      this.scanning = false;
+    }
   }
 
   async exportCsv() {

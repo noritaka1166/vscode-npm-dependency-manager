@@ -908,3 +908,97 @@ test('サイドバーの展開時に間接依存を表示し検索で絞り込�
   assert.equal(filtered.length, 1);
   assert.equal(filtered[0].dependency.name, 'second');
 });
+
+function unusedFixture() {
+  const files = new Map([
+    [
+      '/a/package.json',
+      { scripts: { build: 'tsc && vite build' }, dependencies: { unused: '1', vite: '1' } }
+    ],
+    ['/a/main.ts', `import '@scope/lib/sub'; require("helper"); import('lazy');`],
+    ['/a/config.json', '{"plugins":["plugin"]}'],
+    ['/b/package.json', {}],
+    ['/b/main.ts', "import 'unused'"]
+  ]);
+  const { model, Panel, vscode } = createModel(files);
+  vscode.RelativePattern = class {
+    constructor(root) {
+      this.root = root;
+    }
+  };
+  vscode.workspace.findFiles = async ({ root }) =>
+    [...files.keys()].filter((file) => file.startsWith(`${root}/`)).map((fsPath) => ({ fsPath }));
+  vscode.ProgressLocation = { Notification: 1 };
+  vscode.window = {
+    withProgress: (_options, run) => run({ report() {} }, { isCancellationRequested: false }),
+    showErrorMessage: assert.fail
+  };
+  model.selectedPackageJson = 'all';
+  model.isLoading = false;
+  model.allDependencies = [
+    '@scope/lib',
+    'helper',
+    'lazy',
+    'plugin',
+    'vite',
+    'typescript',
+    '@types/node',
+    'unused',
+    'another',
+    'local'
+  ].map((name) => ({
+    name,
+    projectPath: '/a/package.json',
+    type: 'dependencies',
+    currentVersion: name === 'local' ? 'workspace:*' : '1'
+  }));
+  model.allDependencies.push({
+    name: 'unused',
+    projectPath: '/b/package.json',
+    type: 'dependencies',
+    currentVersion: '1'
+  });
+  const panel = new Panel({ subscriptions: [] }, model);
+  const calls = [];
+  panel.updater.runBatch = async (...args) => calls.push(args);
+  return { panel, model, vscode, calls };
+}
+
+test('未使用候補はプロジェクト別に絞り込み、選択分だけアンインストール確認に渡す', async () => {
+  const { panel, vscode, calls } = unusedFixture();
+  let labels;
+  vscode.window.showQuickPick = async (items, options) => {
+    labels = Array.from(items, (i) => i.label);
+    assert.equal(options.canPickMany, true);
+    return [items[0]];
+  };
+  await panel.findUnusedPackages();
+  assert.deepEqual(labels, ['unused', 'another']);
+  assert.equal(calls.length, 1);
+  const [[entries, operation]] = calls;
+  assert.equal(operation, 'uninstall');
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].name, 'unused');
+  assert.equal(entries[0].packageJsonPath, '/a/package.json');
+});
+
+test('未使用検出のキャンセルやプロジェクトの変更では削除に進まない', async () => {
+  for (const mode of ['scan', 'pick', 'changed']) {
+    const { panel, vscode, model, calls } = unusedFixture();
+    let error;
+    vscode.window.showErrorMessage = (message) => {
+      error = message;
+    };
+    if (mode === 'scan')
+      vscode.window.withProgress = (_, run) =>
+        run({ report() {} }, { isCancellationRequested: true });
+    vscode.window.showQuickPick = async (items) => {
+      if (mode === 'pick') return;
+      model.selectedPackageJson = 'other';
+      return items;
+    };
+    await panel.findUnusedPackages();
+    assert.equal(calls.length, 0);
+    assert.equal(Boolean(error), mode === 'changed');
+  }
+});

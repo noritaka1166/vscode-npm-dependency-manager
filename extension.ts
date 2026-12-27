@@ -60,6 +60,9 @@ function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand('workspaceNpmSidebar.exportCsv', async () => {
       await panel.exportCsv();
     }),
+    vscode.commands.registerCommand('workspaceNpmSidebar.findUnused', () =>
+      panel.findUnusedPackages()
+    ),
     vscode.commands.registerCommand('workspaceNpmSidebar.uninstall', async (item, selection) => {
       const items = Array.isArray(selection) && selection.includes(item) ? selection : [item];
       if (items.some((node) => node?.contextValue !== 'dependency')) {

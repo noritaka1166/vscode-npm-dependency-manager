@@ -326,6 +326,7 @@
             ? `<div class="batchBar">
           <label><input type="checkbox" id="batchAll"> ${t('Select visible updates')}</label>
           <button class="secondaryButton compactButton" id="batchRun" disabled>${t('Update selected ({0})…', 0)}</button>
+          <button class="secondaryButton compactButton" id="findUnused">${t('Find unused packages')}</button>
           <button class="secondaryButton compactButton" id="batchRemove" disabled>${t('Uninstall selected ({0})…', 0)}</button>
         </div>`
             : ''
@@ -401,6 +402,9 @@
     requiredElement('searchInput').addEventListener('keydown', (event) => {
       if (event.key === 'Escape') setViewFilters({ searchQuery: '' });
     });
+    document
+      .getElementById('findUnused')
+      ?.addEventListener('click', () => vscode.postMessage({ type: 'findUnused' }));
     document.getElementById('batchAll')?.addEventListener('change', (event) => {
       selectedPackages.clear();
       if ((event.target as HTMLInputElement).checked)
@@ -660,6 +664,7 @@
     all.checked = checked > 0 && checked === updates.length;
     all.indeterminate = checked > 0 && checked < updates.length;
     all.disabled = Boolean(state.updateBusy) || !updates.length;
+    (requiredElement('findUnused') as HTMLButtonElement).disabled = Boolean(state.updateBusy);
     remove.disabled = Boolean(state.updateBusy) || !count;
     remove.textContent = t('Uninstall selected ({0})…', count);
     run.disabled = Boolean(state.updateBusy) || !count || checked !== count;

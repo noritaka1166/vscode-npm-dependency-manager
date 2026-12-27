@@ -303,5 +303,14 @@
   "Uninstall stopped. Completed {0} of {1}. {2}": "アンインストールを停止しました。{1} 件中 {0} 件が完了しました。{2}",
   "Select direct dependencies only.": "直接依存のみを選択してください。",
   "Working…": "処理中…",
-  "The dependency or project changed. Select the packages again.": "依存関係またはプロジェクトが変更されました。パッケージを選択し直してください。"
+  "The dependency or project changed. Select the packages again.": "依存関係またはプロジェクトが変更されました。パッケージを選択し直してください。",
+  "Find unused packages": "未使用パッケージを検出",
+  "Too much source code to scan safely. Select a smaller project.": "解析上限を超えました。より小さいプロジェクトを選択してください。",
+  "Save package.json before scanning.": "解析前に package.json を保存してください。",
+  "Scanning for unused packages…": "未使用パッケージを検出中…",
+  "No unused candidates found in the scanned files.": "解析したファイルに未使用候補は見つかりませんでした。",
+  "Possibly unused packages ({0})": "未使用の可能性があるパッケージ ({0})",
+  "Select packages to uninstall. Check dynamic imports and implicit tool usage first.": "動的読み込みやツールによる暗黙の利用を確認し、削除するパッケージを選択してください。",
+  "Unused package scan failed: {0}": "未使用パッケージの検出に失敗しました。{0}",
+  "No source files found in {0}.": "{0} の配下に解析できるソースファイルがありません。"
 }
