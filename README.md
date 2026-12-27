@@ -78,14 +78,14 @@ The local scan looks for direct dependency names in source files, configuration 
 
 ## Uninstalling packages
 
-Select one or more direct dependencies in the sidebar and right-click **Uninstall**. In the dashboard, check the packages and choose **Uninstall selected**.
+Select one or more direct dependencies in the sidebar and right-click **Uninstall**. In the dashboard, check the packages and choose **Uninstall**.
 
 Review the projects and package names before confirming. The extension runs npm, Yarn, pnpm or Bun for each project and refreshes the list afterwards. A failure stops subsequent commands. Completed removals are kept.
 
 ## Updating multiple dependencies
 
 1. Save your manifests. In a trusted workspace, check individual packages or choose **Select visible updates**. Filtering a row out clears its selection.
-2. Choose **Update selected**. Review the projects, versions, major upgrades, Node.js requirements and deprecation notices. Each target is the registry's `latest` version, which can fall outside the declared range.
+2. Choose **Update**. Review the projects, versions, major upgrades, Node.js requirements and deprecation notices. Each target is the registry's `latest` version, which can fall outside the declared range.
 3. Choose **Run updates**. The extension runs one command per project and dependency group, separating production and development dependencies. If a command fails or is cancelled, remaining commands stop. Earlier changes are not rolled back.
 
 Bulk updates are enabled only when every selected package qualifies. A package qualifies when a newer version is available for a direct registry dependency with a known current version (from a parsed lockfile or an exact declaration). Use individual updates to choose a different target.

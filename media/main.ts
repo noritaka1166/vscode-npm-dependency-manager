@@ -325,9 +325,9 @@
           !state.isLoading && batchIndices.size
             ? `<div class="batchBar">
           <label><input type="checkbox" id="batchAll"> ${t('Select visible updates')}</label>
-          <button class="secondaryButton compactButton" id="batchRun" disabled>${t('Update selected ({0})…', 0)}</button>
-          <button class="secondaryButton compactButton" id="findUnused">${t('Find unused packages')}</button>
-          <button class="secondaryButton compactButton" id="batchRemove" disabled>${t('Uninstall selected ({0})…', 0)}</button>
+          <button class="secondaryButton compactButton" id="batchRun" disabled>${t('Update ({0})', 0)}</button>
+          <button class="secondaryButton compactButton" id="batchRemove" disabled>${t('Uninstall ({0})', 0)}</button>
+          <span class="batchScan"><button class="secondaryButton compactButton" id="findUnused">${t('Find unused packages')}</button></span>
         </div>`
             : ''
         }
@@ -666,9 +666,9 @@
     all.disabled = Boolean(state.updateBusy) || !updates.length;
     (requiredElement('findUnused') as HTMLButtonElement).disabled = Boolean(state.updateBusy);
     remove.disabled = Boolean(state.updateBusy) || !count;
-    remove.textContent = t('Uninstall selected ({0})…', count);
+    remove.textContent = t('Uninstall ({0})', count);
     run.disabled = Boolean(state.updateBusy) || !count || checked !== count;
-    run.textContent = state.updateBusy ? t('Working…') : t('Update selected ({0})…', checked);
+    run.textContent = state.updateBusy ? t('Working…') : t('Update ({0})', checked);
     document.querySelectorAll<HTMLInputElement>('[data-batch-index]').forEach((input) => {
       input.checked = selectedPackages.has(Number(input.dataset.batchIndex));
       input.disabled = Boolean(state.updateBusy);

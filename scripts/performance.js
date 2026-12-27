@@ -158,6 +158,10 @@ async function main() {
     await page.locator('#skipToDependencies').focus();
     await page.keyboard.press('Enter');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'dependenciesTitle');
+    const update = await page.locator('#batchRun').boundingBox();
+    const remove = await page.locator('#batchRemove').boundingBox();
+    assert.equal(remove.x - update.x - update.width, 8);
+    assert.ok((await page.locator('#findUnused').boundingBox()).x > remove.x + remove.width);
     await page.click('#findUnused');
     assert.equal(await page.evaluate(() => window.scanRequested), true);
     await page.click('#batchRun');
@@ -173,6 +177,7 @@ async function main() {
     await page.setViewportSize({ width: 600, height: 900 });
     await page.waitForSelector('.packageCard [data-batch-index]');
     assert.equal(await page.locator('.packageCard [data-batch-index]:checked').count(), 111);
+    assert.ok(await page.locator('.batchBar').evaluate((el) => el.scrollWidth <= el.clientWidth));
     await page.click('#offlineButton');
     assert.equal(await page.evaluate(() => window.offlineRequest), true);
     const showProjects = () =>

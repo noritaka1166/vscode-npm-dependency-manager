@@ -1745,8 +1745,22 @@ input {
 }
 .batchBar {
   flex-wrap: wrap;
-  justify-content: space-between;
+  justify-content: flex-start;
   margin-bottom: 12px;
+}
+.batchScan {
+  display: flex;
+  padding-inline-start: 8px;
+  border-inline-start: 1px solid var(--vscode-widget-border, #666);
+}
+@media (max-width: 720px) {
+  .batchBar label {
+    flex-basis: 100%;
+  }
+  .batchScan {
+    padding-inline-start: 0;
+    border: none;
+  }
 }
 .batchBar input,
 input[data-batch-index] {
