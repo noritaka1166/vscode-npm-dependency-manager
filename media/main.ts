@@ -166,30 +166,7 @@
     }
 
     if (message.type === 'state') {
-      selectedPackages.clear();
-      batchIndices.clear();
-      message.dependencies?.forEach((entry, index) => {
-        batchIndices.set(entry, index);
-      });
-      state = {
-        ...state,
-        hostUnavailable: false,
-        ...message,
-        visibleColumns: normalizeVisibleColumns(message.visibleColumns || state.visibleColumns),
-        columnWidths: normalizeColumnWidths(message.columnWidths || state.columnWidths)
-      };
-      try {
-        renderList();
-        if (state.isLoading) monitorLoad();
-      } catch (error) {
-        reportWebviewFallback('Dashboard rendering failed', error);
-        renderError(
-          t(
-            'Could not display dependencies: {0}',
-            error instanceof Error ? error.message : String(error)
-          )
-        );
-      }
+      applyDashboardState(message);
     }
 
     if (message.type === 'detail') {
@@ -197,18 +174,49 @@
     }
 
     if (message.type === 'updateState') {
-      state.updateBusy = message.updateBusy;
-      const toggle = document.getElementById('offlineButton') as HTMLButtonElement;
-      if (toggle) toggle.disabled = Boolean(state.updateBusy);
-      syncBatch();
-      state.updateResult = message.updateResult;
-      const status = document.getElementById('updateStatus');
-      if (status) status.innerHTML = DOMPurify.sanitize(renderUpdateStatus());
-      document.querySelectorAll<HTMLButtonElement>('[data-update-package]').forEach((button) => {
-        button.disabled = Boolean(state.updateBusy);
-      });
+      applyUpdateState(message);
     }
   });
+
+  function applyDashboardState(message) {
+    selectedPackages.clear();
+    batchIndices.clear();
+    message.dependencies?.forEach((entry, index) => {
+      batchIndices.set(entry, index);
+    });
+    state = {
+      ...state,
+      hostUnavailable: false,
+      ...message,
+      visibleColumns: normalizeVisibleColumns(message.visibleColumns || state.visibleColumns),
+      columnWidths: normalizeColumnWidths(message.columnWidths || state.columnWidths)
+    };
+    try {
+      renderList();
+      if (state.isLoading) monitorLoad();
+    } catch (error) {
+      reportWebviewFallback('Dashboard rendering failed', error);
+      renderError(
+        t(
+          'Could not display dependencies: {0}',
+          error instanceof Error ? error.message : String(error)
+        )
+      );
+    }
+  }
+
+  function applyUpdateState(message) {
+    state.updateBusy = message.updateBusy;
+    const toggle = document.getElementById('offlineButton') as HTMLButtonElement;
+    if (toggle) toggle.disabled = Boolean(state.updateBusy);
+    syncBatch();
+    state.updateResult = message.updateResult;
+    const status = document.getElementById('updateStatus');
+    if (status) status.innerHTML = DOMPurify.sanitize(renderUpdateStatus());
+    document.querySelectorAll<HTMLButtonElement>('[data-update-package]').forEach((button) => {
+      button.disabled = Boolean(state.updateBusy);
+    });
+  }
 
   bindExternalLinks();
   compactView?.addEventListener('change', () => updateDependencyTable());
@@ -248,12 +256,8 @@
       .join('');
   }
 
-  function renderList() {
-    const focusedId = document.activeElement?.id;
-    const visibleDependencies = getVisibleDependencies();
-    app.innerHTML = DOMPurify.sanitize(`
-      <button id="skipToDependencies" class="skipLink">${t('Skip to dependencies')}</button>
-      <section class="dashboardHeader">
+  function renderDashboardHeader() {
+    return `      <section class="dashboardHeader">
         <div class="headerTitle">
           <h1>npm Packages</h1>
           <p>${t('Review dependencies. Choose what to update.')}</p>
@@ -278,6 +282,15 @@
         </label>
         <span class="projectMeta">${state.allProjects ? t('Select a package to open its project.') : renderCompactStatus(state.packageManager, state.lockInfo)}</span>
       </div>
+`;
+  }
+
+  function renderList() {
+    const focusedId = document.activeElement?.id;
+    const visibleDependencies = getVisibleDependencies();
+    app.innerHTML = DOMPurify.sanitize(`
+      <button id="skipToDependencies" class="skipLink">${t('Skip to dependencies')}</button>
+      ${renderDashboardHeader()}
       <div id="updateStatus">${renderUpdateStatus()}</div>
       <nav class="overview" aria-label="${t('Quick views')}">${renderOverview()}</nav>
       <section class="controlPanel" aria-label="${t('Search and filters')}">
@@ -454,6 +467,11 @@
     showingDetail = false;
   }
 
+  function overviewCount(unchecked, count) {
+    if (state.isLoading) return '—';
+    return unchecked && !count ? t('Unknown') : formatNumber(count);
+  }
+
   function renderOverview() {
     const unknown = {
       all: 0,
@@ -485,7 +503,7 @@
     return cards
       .map(
         ([key, label, count, hint]) =>
-          `<button class="overviewCard ${key}" data-quick-view="${key}" aria-pressed="false" ${state.isLoading ? 'disabled' : ''}><span>${label}</span><strong>${state.isLoading ? '—' : unknown[key] && !count ? t('Unknown') : formatNumber(count)}</strong><small>${!state.isLoading && unknown[key] ? t('{0} unchecked', unknown[key]) : hint}</small></button>`
+          `<button class="overviewCard ${key}" data-quick-view="${key}" aria-pressed="false" ${state.isLoading ? 'disabled' : ''}><span>${label}</span><strong>${overviewCount(unknown[key], count)}</strong><small>${!state.isLoading && unknown[key] ? t('{0} unchecked', unknown[key]) : hint}</small></button>`
       )
       .join('');
   }
@@ -643,10 +661,10 @@
           failed[0].registryError
         )
       );
+    const noticeMarkup = notices.map((notice) => `<p>${escapeHtml(notice)}</p>`).join('');
     return (
-      (notices.length
-        ? `<div class="listNotice" role="status">${notices.map((notice) => `<p>${escapeHtml(notice)}</p>`).join('')}</div>`
-        : '') + renderDependencyTable(visibleDependencies)
+      (notices.length ? `<div class="listNotice" role="status">${noticeMarkup}</div>` : '') +
+      renderDependencyTable(visibleDependencies)
     );
   }
 
@@ -884,7 +902,10 @@
 
   function renderDependencyTable(dependencies) {
     if (!dependencies.length) {
-      return `<div class="emptyState"><strong>${state.dependencies.length ? t('No matching packages') : t('No dependencies yet')}</strong><p>${state.dependencies.length ? t('Try another search or remove a filter.') : t('Select a project with dependencies in package.json.')}</p>${getActiveFilters().length ? `<button class="secondaryButton" data-clear-all>${t('Clear search and filters')}</button>` : ''}</div>`;
+      const clearButton = getActiveFilters().length
+        ? `<button class="secondaryButton" data-clear-all>${t('Clear search and filters')}</button>`
+        : '';
+      return `<div class="emptyState"><strong>${state.dependencies.length ? t('No matching packages') : t('No dependencies yet')}</strong><p>${state.dependencies.length ? t('Try another search or remove a filter.') : t('Select a project with dependencies in package.json.')}</p>${clearButton}</div>`;
     }
 
     if (compactView?.matches) {
@@ -919,12 +940,12 @@
 
   function projectOrigin(dependency) {
     if (!dependency.projectLabel) return '';
-    const warning = dependency.versionDifference
-      ? dependency.differentDeclarations
-        ? t('Different ranges: {0}', dependency.versionDifference)
-        : t('Different versions: {0}', dependency.versionDifference)
-      : '';
-    return `<small class="projectOrigin">${escapeHtml(dependency.projectLabel)}</small>${warning ? `<small class="versionWarning">⚠ ${escapeHtml(warning)}</small>` : ''}`;
+    const label = `<small class="projectOrigin">${escapeHtml(dependency.projectLabel)}</small>`;
+    if (!dependency.versionDifference) return label;
+    const warning = dependency.differentDeclarations
+      ? t('Different ranges: {0}', dependency.versionDifference)
+      : t('Different versions: {0}', dependency.versionDifference);
+    return `${label}<small class="versionWarning">⚠ ${escapeHtml(warning)}</small>`;
   }
 
   function renderPackageCard(dependency) {
@@ -1189,15 +1210,20 @@
     });
   }
 
-  function renderDetail(detail) {
-    tableObserver?.disconnect();
-    renderedRows.clear();
-    showingDetail = true;
+  function renderDetailUpdateButton(detail) {
     let updateButtonMarkup = '';
     if (canUpdateDependency(detail)) {
       const disabledAttribute = state.updateBusy ? 'disabled' : '';
       updateButtonMarkup = `<button class="primaryUpdate updateButton" data-update-package="${escapeAttr(detail.name)}" ${disabledAttribute}>${t('Choose version…')}</button>`;
     }
+    return updateButtonMarkup;
+  }
+
+  function renderDetail(detail) {
+    tableObserver?.disconnect();
+    renderedRows.clear();
+    showingDetail = true;
+    const updateButtonMarkup = renderDetailUpdateButton(detail);
     app.innerHTML = DOMPurify.sanitize(`
       <div class="detailPage">
         <header class="packageHeader">

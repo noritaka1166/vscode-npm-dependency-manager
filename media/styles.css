@@ -23,7 +23,7 @@ input {
 
 .updateResult {
   margin: 12px 0;
-  padding: 12px 16px;
+  padding: 10px 14px;
   border: 1px solid var(--vscode-widget-border, #666);
   border-left: 3px solid var(--vscode-progressBar-background);
   border-radius: 6px;
@@ -69,8 +69,8 @@ input {
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 10px;
   align-items: center;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--vscode-editorGroup-border, var(--vscode-widget-border));
+  padding: 20px 0 16px;
+  border-bottom: 0;
 }
 
 .headerTitle {
@@ -79,14 +79,14 @@ input {
 
 .headerTitle h1 {
   margin: 0;
-  font-size: 22px;
+  font-size: 24px;
   font-weight: 600;
   letter-spacing: 0;
   line-height: 1.25;
 }
 
 .headerTitle p {
-  margin: 3px 0 0;
+  margin: 6px 0 0;
   overflow: hidden;
   color: var(--vscode-descriptionForeground);
   font-size: 12px;
@@ -115,7 +115,7 @@ input {
   top: 0;
   z-index: 10;
   display: grid;
-  gap: 12px;
+  gap: 10px;
   margin: 0 -12px;
   padding: 12px;
   background: var(--vscode-editor-background);
@@ -161,6 +161,7 @@ input {
 .field {
   display: grid;
   gap: 4px;
+  min-width: 0;
 }
 
 .field span {
@@ -176,12 +177,12 @@ input {
 select,
 input {
   width: 100%;
-  min-height: 28px;
+  min-height: 34px;
   color: var(--vscode-input-foreground);
   background: var(--vscode-input-background);
   border: 1px solid var(--vscode-input-border, transparent);
   border-radius: 4px;
-  padding: 3px 6px;
+  padding: 6px 9px;
 }
 
 .segments {
@@ -294,7 +295,7 @@ input {
 .list {
   display: grid;
   gap: 1px;
-  min-width: min(100%, var(--dependency-min-width, 980px));
+  min-width: var(--dependency-min-width);
 }
 
 .dependencySection {
@@ -368,6 +369,8 @@ input {
   border: 1px solid var(--vscode-dropdown-border, var(--vscode-widget-border));
   border-radius: 6px;
   box-shadow: 0 8px 18px color-mix(in srgb, var(--vscode-editor-background) 36%, transparent);
+  max-height: min(460px, 65vh);
+  overflow-y: auto;
 }
 
 .columnOption {
@@ -411,7 +414,7 @@ input {
     );
   gap: 6px;
   align-items: center;
-  min-height: 36px;
+  min-height: 46px;
   padding: 7px 8px;
   background: transparent;
   border-bottom: 1px solid
@@ -514,6 +517,7 @@ input {
   text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
+  font-weight: 600;
 }
 
 .name.update::after {
@@ -1336,16 +1340,6 @@ button:disabled {
   opacity: 0.6;
   cursor: default;
 }
-.dashboardHeader {
-  padding: 20px 0 16px;
-  border-bottom: 0;
-}
-.headerTitle h1 {
-  font-size: 24px;
-}
-.headerTitle p {
-  margin-top: 6px;
-}
 .headerActions button,
 .exportPicker > summary {
   min-height: 32px;
@@ -1366,14 +1360,6 @@ button:disabled {
   font-size: 12px;
   padding-bottom: 8px;
   overflow-wrap: anywhere;
-}
-.field {
-  min-width: 0;
-}
-select,
-input {
-  min-height: 34px;
-  padding: 6px 9px;
 }
 .overview {
   display: grid;
@@ -1418,11 +1404,6 @@ input {
 }
 .overviewCard.risk strong {
   color: var(--vscode-editorWarning-foreground, #cca700);
-}
-.controlPanel {
-  gap: 10px;
-  padding-top: 12px;
-  padding-bottom: 12px;
 }
 .searchToolbar {
   display: grid;
@@ -1542,21 +1523,8 @@ input {
   padding-bottom: 4px;
   margin-bottom: 4px;
 }
-.columnMenu {
-  max-height: min(460px, 65vh);
-  overflow-y: auto;
-}
-.list {
-  min-width: var(--dependency-min-width);
-}
-.row {
-  min-height: 46px;
-}
 .row:not(.head):hover {
   background: var(--vscode-list-hoverBackground);
-}
-.name {
-  font-weight: 600;
 }
 .emptyState {
   display: grid;
@@ -1577,9 +1545,6 @@ input {
 .packageCards {
   display: none;
 }
-.updateResult {
-  padding: 10px 14px;
-}
 .updateResult details > summary {
   cursor: pointer;
   color: var(--vscode-descriptionForeground);
@@ -1597,12 +1562,6 @@ input {
   border: 0;
   border-radius: 4px;
   cursor: pointer;
-}
-.packageTitleLine {
-  flex-wrap: wrap;
-}
-.packageHeader {
-  grid-template-columns: 34px minmax(0, 1fr);
 }
 
 @media (max-width: 820px) {

@@ -31,7 +31,7 @@ function filterDependencyEntries<T extends import('../lib/types').Dependency>(
           knownIds.add(String(id).toUpperCase());
         }
         // npm audit may provide only a numeric ID and a GitHub advisory URL.
-        const ghsa = String(advisory.url || '').match(/\bGHSA-\w{4}-\w{4}-\w{4}\b/i);
+        const ghsa = /\bGHSA-\w{4}-\w{4}-\w{4}\b/i.exec(String(advisory.url || ''));
         if (ghsa) knownIds.add(ghsa[0].toUpperCase());
       }
     }

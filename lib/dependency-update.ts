@@ -1,5 +1,3 @@
-import type { RegistryVersions, UpdateCache } from './types';
-
 interface UpdateHost {
   getContext(name: string, path: string, cache?: UpdateCache): Promise<UpdateContext>;
   getRegistry(name: string): Promise<RegistryVersions>;
@@ -8,7 +6,14 @@ interface UpdateHost {
 
 import type * as api from 'vscode';
 import { t } from './l10n';
-import type { Dependency, UpdateContext, UpdateResult, UpdateSnapshot } from './types';
+import type {
+  Dependency,
+  RegistryVersions,
+  UpdateCache,
+  UpdateContext,
+  UpdateResult,
+  UpdateSnapshot
+} from './types';
 
 import path = require('node:path');
 
@@ -73,22 +78,20 @@ function executeUpdateTask(
       settled = true;
       for (const listener of listeners) listener.dispose();
       pending.delete(disposable);
-      if (error) reject(error);
+      if (error) reject(error instanceof Error ? error : new Error(String(error)));
       else resolve(exitCode);
     };
-    const disposable = { dispose: () => finish(null, undefined) };
+    const disposable = { dispose: () => finish(null) };
     const matches = (event: api.TaskEndEvent) =>
       event.execution.task.definition.updateId === task.definition.updateId;
     pending.add(disposable);
     listeners.push(
       vscode.tasks.onDidEndTaskProcess((event) => {
         if (matches(event)) finish(null, event.exitCode);
-      })
-    );
-    listeners.push(
+      }),
       vscode.tasks.onDidEndTask((event) => {
         // A task that could not start a process has no process-end event.
-        if (matches(event)) finish(null, undefined);
+        if (matches(event)) finish(null);
       })
     );
     try {
@@ -99,9 +102,46 @@ function executeUpdateTask(
   });
 }
 
+type BatchEntry = Dependency & { packageJsonPath: string };
+type Operation = 'update' | 'uninstall';
+type Group = {
+  context: UpdateContext;
+  items: { context: UpdateContext; specifier: string; line: string }[];
+};
+
+function batchChanged(uninstall: boolean) {
+  return new Error(
+    uninstall
+      ? t('The dependency or project changed. Select the packages again.')
+      : t('package.json or the package manager changed. Choose the update target again.')
+  );
+}
+
+function setOutcome(result: UpdateResult, exitCode: number | undefined, launchError?: string) {
+  result.exitCode = exitCode;
+  if (launchError) {
+    result.status = 'failed';
+    result.message = t('Could not start update: {0}', launchError);
+  } else if (exitCode === 0) {
+    result.status = 'succeeded';
+    result.message = t('Update command succeeded.');
+  } else if (exitCode === undefined) {
+    result.status = 'unknown';
+    result.message = t(
+      'Update ended without an exit code. It may have been cancelled or could not start.'
+    );
+  } else {
+    result.status = 'failed';
+    result.message = t(
+      'Update failed (exit code {0}). See the task terminal for details.',
+      exitCode
+    );
+  }
+}
+
 class DependencyUpdater {
-  busy: boolean;
-  disposed: boolean;
+  busy = false;
+  disposed = false;
   host: UpdateHost;
   onChange: () => void;
   pending: Set<api.Disposable>;
@@ -111,10 +151,8 @@ class DependencyUpdater {
     this.vscode = vscode;
     this.host = host;
     this.onChange = onChange;
-    this.busy = false;
     this.results = new Map();
     this.pending = new Set();
-    this.disposed = false;
   }
 
   dispose() {
@@ -263,170 +301,177 @@ class DependencyUpdater {
     }
   }
 
-  async runBatch(
-    entries: (Dependency & { packageJsonPath: string })[],
-    operation: 'update' | 'uninstall' = 'update'
+  private async updateItem(entry: BatchEntry, context: UpdateContext) {
+    const { name, latestVersion } = entry;
+    if (!latestVersion || !canBatchUpdate(entry)) throw batchChanged(false);
+    const registry = await this.host.getRegistry(name);
+    const manifest = registry.versions?.[latestVersion];
+    if (registry.latestVersion !== latestVersion || !manifest) throw batchChanged(false);
+    const warnings = [
+      manifest.engines?.node ? t('Required Node.js: {0}', manifest.engines.node) : '',
+      manifest.deprecated ? t('Deprecated: {0}', manifest.deprecated) : ''
+    ].filter(Boolean);
+    const from = context.resolvedVersion || context.range;
+    const major = semver.major(latestVersion) > semver.major(from) ? t('Major update') : '';
+    return {
+      context,
+      specifier: `${name}@${latestVersion}`,
+      line: [`${name}: ${from} → ${latestVersion}`, major, ...warnings].filter(Boolean).join(' · ')
+    };
+  }
+
+  private async prepareBatch(entries: BatchEntry[], uninstall: boolean) {
+    const groups = new Map<string, Group>();
+    const seen = new Set();
+    const cache = new Map();
+    for (const entry of entries) {
+      const { name, packageJsonPath, type } = entry;
+      const id = JSON.stringify([packageJsonPath, name]);
+      if (seen.has(id) || !isPackageName(name)) throw batchChanged(uninstall);
+      seen.add(id);
+      const context = await this.host.getContext(name, packageJsonPath, cache);
+      if (
+        context.type !== type ||
+        context.range !== entry.currentVersion ||
+        (!uninstall && context.resolvedVersion !== entry.resolvedVersion)
+      )
+        throw batchChanged(uninstall);
+      const key = JSON.stringify([packageJsonPath, uninstall ? null : type]);
+      const group: Group = groups.get(key) ?? { context, items: [] };
+      groups.set(key, group);
+
+      group.items.push(
+        uninstall ? { context, specifier: name, line: name } : await this.updateItem(entry, context)
+      );
+    }
+    return groups;
+  }
+
+  private async confirmBatch(groups: Map<string, Group>, count: number, uninstall: boolean) {
+    const { vscode } = this;
+    const detail = Array.from(groups.values(), ({ context, items }) =>
+      [
+        t('Project: {0}', context.packageJsonPath),
+        uninstall ? context.packageManager.id : `${context.packageManager.id} · ${context.type}`,
+        ...items.map((item) => item.line)
+      ].join('\n')
+    ).join('\n\n');
+    if (this.disposed) return;
+    const action = uninstall ? t('Uninstall') : t('Run updates');
+    const choice = await vscode.window.showWarningMessage(
+      uninstall
+        ? t('Uninstall {0} packages?', count)
+        : t('Update {0} dependencies to latest?', count),
+      { modal: true, detail },
+      action
+    );
+
+    return choice === action;
+  }
+
+  private async validateGroup(items: Group['items'], modified: Set<string>, uninstall: boolean) {
+    const fresh = new Map();
+    for (const item of items) {
+      const before = item.context;
+      const now = await this.host.getContext(before.name, before.packageJsonPath, fresh);
+      if (
+        (!modified.has(before.packageJsonPath) &&
+          now.manifestSignature !== before.manifestSignature) ||
+        now.range !== before.range ||
+        now.type !== before.type ||
+        now.resolvedVersion !== before.resolvedVersion ||
+        now.packageManager.id !== before.packageManager.id ||
+        now.packageManager.version !== before.packageManager.version
+      )
+        throw batchChanged(uninstall);
+    }
+  }
+
+  private async executeBatch(
+    groups: Map<string, Group>,
+    operation: Operation,
+    progress: { started: boolean; completed: number }
   ) {
+    const { vscode } = this;
+    const uninstall = operation === 'uninstall';
+    const modified = new Set<string>();
+    for (const { context, items } of groups.values()) {
+      await this.validateGroup(items, modified, uninstall);
+      if (this.disposed) return;
+      if (!vscode.workspace.isTrusted)
+        throw new Error(t('Trust this workspace before running dependency updates.'));
+      progress.started = true;
+      const code = await this.launch(
+        context,
+        items.map((item) => item.specifier),
+        operation
+      );
+      if (code !== 0)
+        throw new Error(
+          t('Stopped at {0} ({1}). Check the task terminal.', context.packageJsonPath, context.type)
+        );
+      modified.add(context.packageJsonPath);
+      progress.completed += items.length;
+    }
+    if (!this.disposed)
+      vscode.window.showInformationMessage(
+        uninstall
+          ? t('Uninstalled {0} packages.', progress.completed)
+          : t('Update commands succeeded for {0} dependencies.', progress.completed)
+      );
+  }
+
+  private async refreshBatch() {
+    const { vscode } = this;
+    try {
+      await this.host.refresh();
+    } catch (error) {
+      vscode.window.showWarningMessage(
+        t(
+          'Dependency information could not be refreshed: {0}',
+          error instanceof Error ? error.message : String(error)
+        )
+      );
+    }
+  }
+
+  async runBatch(entries: BatchEntry[], operation: Operation = 'update') {
     const uninstall = operation === 'uninstall';
     const { vscode } = this;
     if (this.busy || this.disposed || !entries.length) return;
     this.busy = true;
     this.publish();
-    let started = false;
-    let completed = 0;
+
+    const progress = { started: false, completed: 0 };
     try {
       if (!vscode.workspace.isTrusted)
         throw new Error(t('Trust this workspace before running dependency updates.'));
-      const changed = () =>
-        new Error(
-          uninstall
-            ? t('The dependency or project changed. Select the packages again.')
-            : t('package.json or the package manager changed. Choose the update target again.')
-        );
-      type Group = {
-        context: UpdateContext;
-        items: { context: UpdateContext; specifier: string; line: string }[];
-      };
-      const groups = new Map<string, Group>();
-      const seen = new Set();
-      const cache = new Map();
-      for (const entry of entries) {
-        const { name, packageJsonPath, type, latestVersion } = entry;
-        const id = JSON.stringify([packageJsonPath, name]);
-        if (seen.has(id) || !isPackageName(name)) throw changed();
-        seen.add(id);
-        const context = await this.host.getContext(name, packageJsonPath, cache);
-        if (
-          context.type !== type ||
-          context.range !== entry.currentVersion ||
-          (!uninstall && context.resolvedVersion !== entry.resolvedVersion)
-        )
-          throw changed();
-        const key = JSON.stringify([packageJsonPath, uninstall ? null : type]);
-        const group: Group = groups.get(key) ?? { context, items: [] };
-        groups.set(key, group);
-        if (uninstall) {
-          group.items.push({ context, specifier: name, line: name });
-          continue;
-        }
-        if (!latestVersion || !canBatchUpdate(entry)) throw changed();
-        const registry = await this.host.getRegistry(name);
-        const manifest = registry.versions?.[latestVersion];
-        if (registry.latestVersion !== latestVersion || !manifest) throw changed();
-        const warnings = [
-          manifest.engines?.node ? t('Required Node.js: {0}', manifest.engines.node) : '',
-          manifest.deprecated ? t('Deprecated: {0}', manifest.deprecated) : ''
-        ].filter(Boolean);
-        const from = context.resolvedVersion || context.range;
-        const major = semver.major(latestVersion) > semver.major(from) ? t('Major update') : '';
-        group.items.push({
-          context,
-          specifier: `${name}@${latestVersion}`,
-          line: [`${name}: ${from} → ${latestVersion}`, major, ...warnings]
-            .filter(Boolean)
-            .join(' · ')
-        });
-      }
-      const detail = Array.from(groups.values(), ({ context, items }) =>
-        [
-          t('Project: {0}', context.packageJsonPath),
-          uninstall ? context.packageManager.id : `${context.packageManager.id} · ${context.type}`,
-          ...items.map((item) => item.line)
-        ].join('\n')
-      ).join('\n\n');
-      if (this.disposed) return;
-      const action = uninstall ? t('Uninstall') : t('Run updates');
-      const choice = await vscode.window.showWarningMessage(
-        uninstall
-          ? t('Uninstall {0} packages?', entries.length)
-          : t('Update {0} dependencies to latest?', entries.length),
-        { modal: true, detail },
-        action
-      );
-      if (choice !== action) return;
-      const modified = new Set();
-      for (const { context, items } of groups.values()) {
-        const fresh = new Map();
-        for (const item of items) {
-          const before = item.context;
-          const now = await this.host.getContext(before.name, before.packageJsonPath, fresh);
-          if (
-            (!modified.has(before.packageJsonPath) &&
-              now.manifestSignature !== before.manifestSignature) ||
-            now.range !== before.range ||
-            now.type !== before.type ||
-            now.resolvedVersion !== before.resolvedVersion ||
-            now.packageManager.id !== before.packageManager.id ||
-            now.packageManager.version !== before.packageManager.version
-          )
-            throw changed();
-        }
-        if (this.disposed) return;
-        if (!vscode.workspace.isTrusted)
-          throw new Error(t('Trust this workspace before running dependency updates.'));
-        started = true;
-        const code = await this.launch(
-          context,
-          items.map((item) => item.specifier),
-          operation
-        );
-        if (code !== 0)
-          throw new Error(
-            t(
-              'Stopped at {0} ({1}). Check the task terminal.',
-              context.packageJsonPath,
-              context.type
-            )
-          );
-        modified.add(context.packageJsonPath);
-        completed += items.length;
-      }
-      if (!this.disposed)
-        vscode.window.showInformationMessage(
-          uninstall
-            ? t('Uninstalled {0} packages.', completed)
-            : t('Update commands succeeded for {0} dependencies.', completed)
-        );
+
+      const groups = await this.prepareBatch(entries, uninstall);
+      if (!(await this.confirmBatch(groups, entries.length, uninstall))) return;
+      await this.executeBatch(groups, operation, progress);
     } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      const { completed } = progress;
       if (!this.disposed)
         vscode.window.showErrorMessage(
           uninstall
-            ? t(
-                'Uninstall stopped. Completed {0} of {1}. {2}',
-                completed,
-                entries.length,
-                error instanceof Error ? error.message : String(error)
-              )
+            ? t('Uninstall stopped. Completed {0} of {1}. {2}', completed, entries.length, reason)
             : t(
                 'Batch update stopped. Completed {0} of {1}. {2}',
                 completed,
                 entries.length,
-                error instanceof Error ? error.message : String(error)
+                reason
               )
         );
     } finally {
-      if (started && !this.disposed) {
-        try {
-          await this.host.refresh();
-        } catch (error) {
-          vscode.window.showWarningMessage(
-            t(
-              'Dependency information could not be refreshed: {0}',
-              error instanceof Error ? error.message : String(error)
-            )
-          );
-        }
-      }
+      if (progress.started && !this.disposed) await this.refreshBatch();
       this.busy = false;
       this.publish();
     }
   }
 
-  async launch(
-    context: UpdateContext,
-    specifiers: string[],
-    operation: 'update' | 'uninstall' = 'update'
-  ) {
+  async launch(context: UpdateContext, specifiers: string[], operation: Operation = 'update') {
     const { vscode } = this;
     const { id } = context.packageManager;
     const { executable, args } =
@@ -462,20 +507,7 @@ class DependencyUpdater {
       launchError = error instanceof Error ? error.message : String(error);
     }
     if (this.disposed) return;
-    result.exitCode = exitCode;
-    result.status =
-      launchError || (exitCode !== undefined && exitCode !== 0)
-        ? 'failed'
-        : exitCode === 0
-          ? 'succeeded'
-          : 'unknown';
-    result.message = launchError
-      ? t('Could not start update: {0}', launchError)
-      : exitCode === 0
-        ? t('Update command succeeded.')
-        : exitCode === undefined
-          ? t('Update ended without an exit code. It may have been cancelled or could not start.')
-          : t('Update failed (exit code {0}). See the task terminal for details.', exitCode);
+    setOutcome(result, exitCode, launchError);
     try {
       result.after = snapshot(await this.host.getContext(result.name, result.packageJsonPath));
     } catch (error) {

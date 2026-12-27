@@ -37,14 +37,34 @@ function benchmark() {
       'action'
     ]
   };
+  const body = document.body;
   function measure(action) {
     const start = performance.now();
     action();
     // Force style and layout before stopping the clock.
-    document.body.getBoundingClientRect();
+    body.getBoundingClientRect();
     return performance.now() - start;
   }
   const rowSelector = '#dependencyTable .row:not(.head)';
+  function searchFor(rows, query, count) {
+    const input = document.getElementById('searchInput');
+    const duration = measure(() => {
+      input.value = query;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const current = document.querySelectorAll(rowSelector);
+    if (current.length !== rows.length || rows.some((row, index) => row !== current[index])) {
+      throw new Error('Search rebuilt the table rows');
+    }
+    const visible = rows.filter((row) => row.getClientRects().length);
+    if (
+      visible.length !== count ||
+      visible.some((row) => !row.querySelector('.name').dataset.package.includes(query))
+    ) {
+      throw new Error(`Expected ${count} matching packages for "${query}", got ${visible.length}`);
+    }
+    return duration;
+  }
   const samples = [];
   for (let i = 0; i < 9; i++) {
     const render = measure(() => {
@@ -58,31 +78,10 @@ function benchmark() {
     ) {
       throw new Error('Expected 500 table rows, 11 columns and no mobile cards');
     }
-    const input = document.getElementById('searchInput');
-    function searchFor(query, count) {
-      const duration = measure(() => {
-        input.value = query;
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-      });
-      const current = document.querySelectorAll(rowSelector);
-      if (current.length !== rows.length || rows.some((row, index) => row !== current[index])) {
-        throw new Error('Search rebuilt the table rows');
-      }
-      const visible = rows.filter((row) => row.getClientRects().length);
-      if (
-        visible.length !== count ||
-        visible.some((row) => !row.querySelector('.name').dataset.package.includes(query))
-      ) {
-        throw new Error(
-          `Expected ${count} matching packages for "${query}", got ${visible.length}`
-        );
-      }
-      return duration;
-    }
-    const search = searchFor('sample-', 500);
+    const search = searchFor(rows, 'sample-', 500);
     document.getElementById('batchAll').click();
-    const narrow = searchFor('sample-2', 111);
-    const clear = searchFor('', 500);
+    const narrow = searchFor(rows, 'sample-2', 111);
+    const clear = searchFor(rows, '', 500);
     if (
       document.querySelectorAll('[data-batch-index]:checked').length !== 111 ||
       !document.getElementById('batchAll').indeterminate

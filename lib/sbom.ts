@@ -429,7 +429,7 @@ function encodePackageName(name: string) {
   return encodeURIComponent(String(name)).replace(/%2F/gi, '/');
 }
 
-function createProperty(name: string, value: unknown) {
+function createProperty(name: string, value: string | undefined) {
   if (value === undefined || value === null || value === '') {
     return null;
   }

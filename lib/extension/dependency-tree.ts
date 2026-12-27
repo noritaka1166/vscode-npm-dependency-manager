@@ -27,40 +27,41 @@ export class DependenciesTreeProvider {
   }
 
   async getChildren(item) {
-    if (item?.dependency) {
-      if (item.ancestry.includes(item.dependency.name)) {
+    if (!item?.dependency) return this.rootItems();
+    if (item.ancestry.includes(item.dependency.name)) {
+      return [
+        new MessageTreeItem(
+          t('Circular dependency: {0}', [...item.ancestry, item.dependency.name].join(' > '))
+        )
+      ];
+    }
+
+    try {
+      const dependencies = filterDependencyEntries(
+        await this.model.getPackageDependencies(item.dependency),
+        this.model.searchQuery
+      );
+      if (!dependencies.length) {
         return [
           new MessageTreeItem(
-            t('Circular dependency: {0}', [...item.ancestry, item.dependency.name].join(' > '))
+            t(
+              'No dependencies for {0}@{1}',
+              item.dependency.name,
+              item.dependency.resolvedVersion || item.dependency.currentVersion || 'latest'
+            )
           )
         ];
       }
 
-      try {
-        const dependencies = filterDependencyEntries(
-          await this.model.getPackageDependencies(item.dependency),
-          this.model.searchQuery
-        );
-        if (!dependencies.length) {
-          return [
-            new MessageTreeItem(
-              t(
-                'No dependencies for {0}@{1}',
-                item.dependency.name,
-                item.dependency.resolvedVersion || item.dependency.currentVersion || 'latest'
-              )
-            )
-          ];
-        }
-
-        const ancestry = [...item.ancestry, item.dependency.name];
-        return dependencies.map((dependency) => new DependencyTreeItem(dependency, ancestry));
-      } catch (error) {
-        if (isCancellation(error)) return [];
-        return [new MessageTreeItem(getErrorMessage(error))];
-      }
+      const ancestry = [...item.ancestry, item.dependency.name];
+      return dependencies.map((dependency) => new DependencyTreeItem(dependency, ancestry));
+    } catch (error) {
+      if (isCancellation(error)) return [];
+      return [new MessageTreeItem(getErrorMessage(error))];
     }
+  }
 
+  private rootItems() {
     if (
       this.model.message &&
       !(this.model.isLoading && this.model.hasData && this.model.dependencies.length)

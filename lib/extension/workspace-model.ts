@@ -586,15 +586,14 @@ export class NpmWorkspaceModel {
             const changed = checks.slice(start, end).filter((_, i) => !keepChecks[start + i]);
             if (!changed.length) return;
             const partial = changed.length < end - start;
-            const auditLock = lockInfo.directOnly
-              ? { ...lockInfo, exists: false }
-              : partial
-                ? scopedLock(lockInfo, lockInfo.workspacePath, {
-                    dependencies: Object.fromEntries(
-                      changed.map((row) => [row.name, row.resolvedVersion || ''])
-                    )
-                  })
-                : lockInfo;
+            let auditLock = lockInfo;
+            if (lockInfo.directOnly) auditLock = { ...lockInfo, exists: false };
+            else if (partial)
+              auditLock = scopedLock(lockInfo, lockInfo.workspacePath, {
+                dependencies: Object.fromEntries(
+                  changed.map((row) => [row.name, row.resolvedVersion || ''])
+                )
+              });
             await security.enrichDependencies(
               changed,
               auditLock,
@@ -935,9 +934,7 @@ export class NpmWorkspaceModel {
       registry,
       dependency.resolvedVersion || dependency.currentVersion
     );
-    const dependencies = versionInfo.manifest?.dependencies
-      ? versionInfo.manifest.dependencies
-      : {};
+    const dependencies = versionInfo.manifest?.dependencies ?? {};
     const entries = Object.entries(dependencies)
       .map(([name, currentVersion]) => ({
         name,

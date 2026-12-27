@@ -44,9 +44,7 @@ export async function findUnused(
     if (token.isCancellationRequested) return [];
     const open = vscode.workspace.textDocuments.find((doc) => doc.uri.fsPath === uri.fsPath);
     if (path.basename(uri.fsPath) === 'package.json') {
-      if (open?.isDirty) throw new Error(t('Save package.json before scanning.'));
-      const { dependencies, devDependencies, ...config } = await readPackageJson(uri.fsPath);
-      recordReferences(JSON.stringify(config), names, used);
+      recordReferences(await manifestConfig(uri, open), names, used);
       continue;
     }
     size += (await vscode.workspace.fs.stat(uri)).size;
@@ -70,4 +68,10 @@ export async function findUnused(
     if (name === '@babel/cli' && used.has('babel')) return false;
     return true;
   });
+}
+
+async function manifestConfig(uri: vscode.Uri, open?: vscode.TextDocument) {
+  if (open?.isDirty) throw new Error(t('Save package.json before scanning.'));
+  const { dependencies, devDependencies, ...config } = await readPackageJson(uri.fsPath);
+  return JSON.stringify(config);
 }

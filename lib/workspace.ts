@@ -68,7 +68,7 @@ function projectLock(
   return lockInfo;
 }
 
-async function createWorkspaceArchive(projects: Project[], format: string, toolVersion: string) {
+function createWorkspaceArchive(projects: Project[], format: string, toolVersion: string) {
   const JSZip = require('jszip');
   const zip = new JSZip();
   const generate = format === 'spdx' ? createSpdxSbom : createCycloneDxSbom;

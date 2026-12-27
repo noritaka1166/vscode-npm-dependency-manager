@@ -8,7 +8,7 @@ import { DependencyUpdater } from '../dependency-update';
 import { t } from '../l10n';
 import { isCancellation } from '../network';
 import { copyPackageInfo, packageCopyItems } from '../package-copy';
-import type { Dependency } from '../types';
+import type { DashboardCommand, Dependency } from '../types';
 import { getErrorMessage } from './errors';
 import { findUnused } from './unused-dependencies';
 
@@ -85,19 +85,7 @@ export class DashboardPanel {
               await this.model.setOffline(message.enabled);
             break;
           case 'checkLoad':
-            if (this.detailRequest) {
-              this.post(this.detailRequest.message);
-              break;
-            }
-            if (this.model.checkLoad(message.revision)) {
-              this.post({
-                type: 'loadProgress',
-                revision: message.revision,
-                completed: this.model.registryProgress?.completed
-              });
-            } else {
-              this.update();
-            }
+            this.checkLoad(message.revision);
             break;
           case 'ready':
             if (this.detailRequest) this.post(this.detailRequest.message);
@@ -150,68 +138,19 @@ export class DashboardPanel {
             await this.showPackage(message.name, undefined, true);
             break;
           case 'copyPackageInfo':
-            if (this.detailCopy && this.detailCopy.name === message.name) {
+            if (this.detailCopy?.name === message.name) {
               await copyPackageInfo(vscode, this.detailCopy.items);
             }
             break;
           case 'openPackage':
-            if (message.projectPath) {
-              if (!this.model.allProjects) break;
-              const entry = this.model.allDependencies.find(
-                (item) =>
-                  item.name === message.name &&
-                  item.projectPath === message.projectPath &&
-                  item.type === message.dependencyType
-              );
-              if (entry) await this.showPackage(entry.name, entry);
-            } else await this.showPackage(message.name);
+            await this.openEntry(message);
             break;
           case 'runBatch':
-          case 'uninstall': {
-            const uninstall = message.type === 'uninstall';
-            const model = this.model;
-            const indices = message.indices;
-            const selected = model.selectedPackageJson;
-            if (
-              !selected ||
-              (model.offline && !uninstall) ||
-              model.isLoading ||
-              model.viewRevision !== message.viewRevision ||
-              message.packageJsonPath !== model.selectedPackageJson ||
-              !Array.isArray(indices) ||
-              !indices.length ||
-              indices.length > model.allDependencies.length ||
-              new Set(indices).size !== indices.length ||
-              !indices.every(
-                (i) =>
-                  Number.isSafeInteger(i) &&
-                  model.allDependencies[i] &&
-                  (uninstall || model.allDependencies[i].batchEligible)
-              )
-            ) {
-              throw new Error(t('The selected project changed. Choose the dependency again.'));
-            }
-            await this.updater.runBatch(
-              indices.map((i) => {
-                const entry = model.allDependencies[i];
-                return {
-                  ...entry,
-                  packageJsonPath: entry.projectPath || selected
-                };
-              }),
-              uninstall ? 'uninstall' : 'update'
-            );
+          case 'uninstall':
+            await this.runSelection(message);
             break;
-          }
           case 'runUpdate':
-            if (
-              this.model.offline ||
-              this.model.allProjects ||
-              message.packageJsonPath !== this.model.selectedPackageJson
-            ) {
-              throw new Error(t('The selected project changed. Choose the dependency again.'));
-            }
-            await this.updater.run(message.name, message.packageJsonPath);
+            await this.runUpdate(message);
             break;
           case 'backToList':
             this.update();
@@ -229,16 +168,96 @@ export class DashboardPanel {
     this.update();
   }
 
+  private async runUpdate(message: Extract<DashboardCommand, { type: 'runUpdate' }>) {
+    if (
+      this.model.offline ||
+      this.model.allProjects ||
+      message.packageJsonPath !== this.model.selectedPackageJson
+    ) {
+      throw new Error(t('The selected project changed. Choose the dependency again.'));
+    }
+    await this.updater.run(message.name, message.packageJsonPath);
+  }
+
+  private checkLoad(revision: number | undefined) {
+    if (this.detailRequest) {
+      this.post(this.detailRequest.message);
+      return;
+    }
+    if (this.model.checkLoad(revision)) {
+      this.post({
+        type: 'loadProgress',
+        revision: revision,
+        completed: this.model.registryProgress?.completed
+      });
+    } else {
+      this.update();
+    }
+  }
+
+  private async openEntry(message: Extract<DashboardCommand, { type: 'openPackage' }>) {
+    if (message.projectPath) {
+      if (!this.model.allProjects) return;
+      const entry = this.model.allDependencies.find(
+        (item) =>
+          item.name === message.name &&
+          item.projectPath === message.projectPath &&
+          item.type === message.dependencyType
+      );
+      if (entry) await this.showPackage(entry.name, entry);
+    } else await this.showPackage(message.name);
+  }
+
+  private async runSelection(
+    message: Extract<DashboardCommand, { type: 'runBatch' | 'uninstall' }>
+  ) {
+    const uninstall = message.type === 'uninstall';
+    const model = this.model;
+    const indices = message.indices;
+    const selected = model.selectedPackageJson;
+    if (
+      !selected ||
+      (model.offline && !uninstall) ||
+      model.isLoading ||
+      model.viewRevision !== message.viewRevision ||
+      message.packageJsonPath !== model.selectedPackageJson ||
+      !Array.isArray(indices) ||
+      !indices.length ||
+      indices.length > model.allDependencies.length ||
+      new Set(indices).size !== indices.length ||
+      !indices.every(
+        (i) =>
+          Number.isSafeInteger(i) &&
+          model.allDependencies[i] &&
+          (uninstall || model.allDependencies[i].batchEligible)
+      )
+    ) {
+      throw new Error(t('The selected project changed. Choose the dependency again.'));
+    }
+    await this.updater.runBatch(
+      indices.map((i) => {
+        const entry = model.allDependencies[i];
+        return {
+          ...entry,
+          packageJsonPath: entry.projectPath || selected
+        };
+      }),
+      uninstall ? 'uninstall' : 'update'
+    );
+  }
+
+  private async selectProjectDependency(name: string, dependency?: Dependency) {
+    if (!dependency?.projectPath) return;
+    this.model.searchQuery = '';
+    await this.model.selectPackageJson(dependency.projectPath);
+    if (this.model.selectedPackageJson !== dependency.projectPath) return;
+    const group = dependency.type;
+    return this.model.allDependencies.find((item) => item.name === name && item.type === group);
+  }
+
   async showPackage(name: string, dependency?: Dependency, refresh = false) {
     if (this.model.allProjects) {
-      if (!dependency?.projectPath) return;
-      this.model.searchQuery = '';
-      await this.model.selectPackageJson(dependency.projectPath);
-      if (this.model.selectedPackageJson !== dependency.projectPath) return;
-      const group = dependency.type;
-      dependency = this.model.allDependencies.find(
-        (item) => item.name === name && item.type === group
-      );
+      dependency = await this.selectProjectDependency(name, dependency);
       if (!dependency) return;
     }
     this.show();
@@ -525,6 +544,7 @@ export class DashboardPanel {
 </html>`;
   }
 }
+
 function getNonce() {
   return randomBytes(24).toString('base64url');
 }

@@ -1,6 +1,10 @@
 export function getErrorMessage(error: unknown) {
-  return error && typeof error === 'object' && 'message' in error && error.message
-    ? String(error.message)
+  return error &&
+    typeof error === 'object' &&
+    'message' in error &&
+    typeof error.message === 'string' &&
+    error.message
+    ? error.message
     : String(error);
 }
 

@@ -132,7 +132,10 @@ function getDirectVulnerabilityCount(dependency: Partial<Dependency>) {
   return (dependency.vulnerabilities || []).length + (dependency.osvVulnerabilities || []).length;
 }
 
-function escapeCsvCell(value: unknown, protectFormula = false) {
+function escapeCsvCell(
+  value: string | number | boolean | undefined | null,
+  protectFormula = false
+) {
   let cell = value === undefined || value === null ? '' : String(value);
   if (protectFormula && /^[=+\-@]/.test(cell)) {
     cell = `\u200B${cell}`;

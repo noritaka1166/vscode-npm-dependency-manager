@@ -43,7 +43,7 @@ function detectPackageManager(packageJson: Manifest, lockfiles: string[]): Packa
 
 function parsePackageManagerDeclaration(value: unknown) {
   const declarationPattern = /^(npm|pnpm|yarn|bun)(?:@(.+))?$/i;
-  const match = declarationPattern.exec(String(value || '').trim());
+  const match = declarationPattern.exec(typeof value === 'string' ? value.trim() : '');
   if (!match) {
     return null;
   }
@@ -115,7 +115,8 @@ function createPackageInstallArguments(
 }
 
 function shellQuote(value: string) {
-  return `'${String(value).replaceAll("'", String.raw`'\''`)}'`;
+  const escaped = String(value).replaceAll("'", String.raw`'\''`);
+  return `'${escaped}'`;
 }
 
 export {

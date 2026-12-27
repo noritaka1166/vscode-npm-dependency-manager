@@ -46,6 +46,48 @@ function matchesMember(id: string, data: ParsedLock, member: string, root: Manif
   );
 }
 
+function pnpmVersion(
+  pnpm: PnpmLock,
+  member: string,
+  name: string,
+  range: string,
+  type: DependencyType
+) {
+  const importer = pnpm.importers?.[member] ?? (!pnpm.importers && member === '.' ? pnpm : null);
+  const record = importer?.[type]?.[name];
+  const spec =
+    (typeof record === 'object' ? record.specifier : undefined) ?? importer?.specifiers?.[name];
+  if (spec !== undefined && String(spec) !== range) return '';
+  const value = typeof record === 'object' ? record.version : record;
+  return typeof value === 'string' ? value.split(/[(_]/)[0] : '';
+}
+
+function yarnVersion(yarn: YarnLock, name: string, range: string) {
+  const entry = yarn.get(`${name}@${range}`) || yarn.get(`${name}@npm:${range}`);
+  if (entry?.resolution && !entry.resolution.startsWith(`${name}@npm:`)) return '';
+  return entry?.version;
+}
+
+function bunVersion(
+  bun: BunLock,
+  member: string,
+  name: string,
+  range: string,
+  type: DependencyType
+) {
+  const workspace = bun.workspaces?.[member === '.' ? '' : member];
+  if (workspace && workspace[type]?.[name] !== range) return '';
+  let direct: string[] | undefined;
+  if (member !== '.')
+    direct =
+      bun.packages[`${member}/${name}`] ??
+      (workspace?.name ? bun.packages[`${workspace.name}/${name}`] : undefined);
+  const value = (direct ?? bun.packages[name])?.[0];
+  if (typeof value === 'string' && value.startsWith(`${name}@`))
+    return value.slice(name.length + 1);
+  return '';
+}
+
 function directVersion(
   id: string,
   data: ParsedLock,
@@ -56,33 +98,9 @@ function directVersion(
 ): string {
   if (typeof range !== 'string' || !semver.validRange(range)) return '';
   let version: string | undefined;
-  if (id === 'pnpm') {
-    const pnpm = data as PnpmLock;
-    const importer = pnpm.importers?.[member] || (!pnpm.importers && member === '.' ? pnpm : null);
-    const record = importer?.[type]?.[name];
-    const spec =
-      (typeof record === 'object' ? record.specifier : undefined) ?? importer?.specifiers?.[name];
-    if (spec !== undefined && String(spec) !== range) return '';
-    const value = typeof record === 'object' ? record.version : record;
-    if (typeof value === 'string') version = value.split(/[(_]/)[0];
-  } else if (id === 'yarn') {
-    const yarn = data as YarnLock;
-    const entry = yarn.get(`${name}@${range}`) || yarn.get(`${name}@npm:${range}`);
-    if (entry?.resolution && !entry.resolution.startsWith(`${name}@npm:`)) return '';
-    version = entry?.version;
-  } else {
-    const bun = data as BunLock;
-    const workspace = bun.workspaces?.[member === '.' ? '' : member];
-    if (workspace && workspace[type]?.[name] !== range) return '';
-    const direct =
-      member === '.'
-        ? undefined
-        : (bun.packages[`${member}/${name}`] ??
-          (workspace?.name ? bun.packages[`${workspace.name}/${name}`] : undefined));
-    const value = (direct ?? bun.packages[name])?.[0];
-    if (typeof value === 'string' && value.startsWith(`${name}@`))
-      version = value.slice(name.length + 1);
-  }
+  if (id === 'pnpm') version = pnpmVersion(data as PnpmLock, member, name, range, type);
+  else if (id === 'yarn') version = yarnVersion(data as YarnLock, name, range);
+  else version = bunVersion(data as BunLock, member, name, range, type);
   return version && semver.valid(version) && semver.satisfies(version, range) ? version : '';
 }
 

@@ -1,6 +1,6 @@
 type RequestOptions = { method?: string; headers?: Record<string, string>; body?: string };
 type Reply = Pick<Response, 'status' | 'ok' | 'json' | 'text'>;
-type Trace = (phase: string) => void;
+type Trace = (phase: string, suffix?: string) => void;
 import https = require('node:https');
 import inspector = require('node:inspector');
 
@@ -51,6 +51,37 @@ function requestHttps(
   });
 }
 
+function allowsRetry(hostname: string, pathname: string, method: string) {
+  const lookup =
+    (hostname === 'registry.npmjs.org' &&
+      (method === 'GET' ||
+        (method === 'POST' && pathname === '/-/npm/v1/security/advisories/bulk'))) ||
+    (hostname === 'api.osv.dev' &&
+      (method === 'GET' || (method === 'POST' && pathname === '/v1/querybatch')));
+  return lookup;
+}
+
+function requestFailure(error: unknown) {
+  if (!error || typeof error !== 'object') throw error;
+  const cause = 'cause' in error ? error.cause : undefined;
+  const code = String(
+    (cause && typeof cause === 'object' && 'code' in cause && cause.code) ||
+      ('code' in error && error.code) ||
+      ('name' in error ? error.name : 'Error')
+  );
+  const status = 'status' in error && typeof error.status === 'number' ? error.status : 0;
+  const transient =
+    [
+      'TimeoutError',
+      'ETIMEDOUT',
+      'ECONNRESET',
+      'EAI_AGAIN',
+      'UND_ERR_CONNECT_TIMEOUT',
+      'UND_ERR_SOCKET'
+    ].includes(code) || [408, 500, 502, 503, 504].includes(status);
+  return { status, code, transient };
+}
+
 class NetworkClient {
   controller: AbortController;
   log?: Trace;
@@ -76,6 +107,32 @@ class NetworkClient {
     if (this.controller.signal.aborted) throw this.controller.signal.reason;
   }
 
+  private shouldRetry(retry: boolean, attempt: number, transient: boolean, deadline: number) {
+    return (
+      retry &&
+      attempt === 1 &&
+      transient &&
+      deadline - Date.now() > 250 &&
+      !this.controller.signal.aborted
+    );
+  }
+
+  private retryTransport(
+    error: unknown,
+    request: { retry: boolean; attempt: number; deadline: number; url: string },
+    trace: Trace
+  ) {
+    const { retry, attempt, deadline, url } = request;
+    const { status, code, transient } = requestFailure(error);
+    const again = this.shouldRetry(retry, attempt, transient, deadline);
+    trace(String(status || code), again ? ' retry' : '');
+    if (!again) throw error;
+    // HTTP errors already reached the server. Switch only for transport failures.
+    const fallback = !status && new URL(url).protocol === 'https:';
+    this.log?.(`inspector=${Boolean(inspector.url())} next=${fallback ? 'https' : 'fetch'}`);
+    return fallback;
+  }
+
   async request<T>(
     url: string,
     options: RequestOptions,
@@ -83,13 +140,7 @@ class NetworkClient {
   ): Promise<T> {
     const { hostname, pathname } = new URL(url);
     const method = options.method || 'GET';
-    const lookup =
-      (hostname === 'registry.npmjs.org' &&
-        (method === 'GET' ||
-          (method === 'POST' && pathname === '/-/npm/v1/security/advisories/bulk'))) ||
-      (hostname === 'api.osv.dev' &&
-        (method === 'GET' || (method === 'POST' && pathname === '/v1/querybatch')));
-    const retry = lookup && this.timeoutMs >= 1000;
+    const retry = allowsRetry(hostname, pathname, method) && this.timeoutMs >= 1000;
     const deadline = Date.now() + this.timeoutMs;
     let fallback = false;
     for (let attempt = 1; ; attempt++) {
@@ -98,40 +149,14 @@ class NetworkClient {
       const limit =
         retry && attempt === 1 ? Math.floor(this.timeoutMs * 0.6) : Math.max(1, deadline - start);
       const label = `${method} ${hostname} #${attempt} ${fallback ? 'https' : 'fetch'}`;
-      const trace = (phase: string) => this.log?.(`${label} ${phase} ${Date.now() - start}ms`);
+      const trace = (phase: string, suffix = '') =>
+        this.log?.(`${label} ${phase} ${Date.now() - start}ms${suffix}`);
       try {
         const result = await this.attempt(url, options, consume, limit, fallback, trace);
-        this.log?.(`${label} OK ${Date.now() - start}ms`);
+        trace('OK');
         return result;
       } catch (error) {
-        if (!error || typeof error !== 'object') throw error;
-        const cause = 'cause' in error ? error.cause : undefined;
-        const code = String(
-          (cause && typeof cause === 'object' && 'code' in cause && cause.code) ||
-            ('code' in error && error.code) ||
-            ('name' in error ? error.name : 'Error')
-        );
-        const status = 'status' in error && typeof error.status === 'number' ? error.status : 0;
-        const transient =
-          [
-            'TimeoutError',
-            'ETIMEDOUT',
-            'ECONNRESET',
-            'EAI_AGAIN',
-            'UND_ERR_CONNECT_TIMEOUT',
-            'UND_ERR_SOCKET'
-          ].includes(code) || [408, 500, 502, 503, 504].includes(status);
-        const again =
-          retry &&
-          attempt === 1 &&
-          transient &&
-          deadline - Date.now() > 250 &&
-          !this.controller.signal.aborted;
-        this.log?.(`${label} ${status || code} ${Date.now() - start}ms${again ? ' retry' : ''}`);
-        if (!again) throw error;
-        // HTTP errors already reached the server. Switch only for transport failures.
-        fallback = !status && new URL(url).protocol === 'https:';
-        this.log?.(`inspector=${Boolean(inspector.url())} next=${fallback ? 'https' : 'fetch'}`);
+        fallback = this.retryTransport(error, { retry, attempt, deadline, url }, trace);
         await pause(200, undefined, { signal: this.controller.signal });
       }
     }

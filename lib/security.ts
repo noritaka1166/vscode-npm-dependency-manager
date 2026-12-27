@@ -445,8 +445,7 @@ class SecurityService {
             );
           }
           const detail = await pendingDetails.get(id);
-          if (!detail || detail.id !== id)
-            throw new Error(`OSV returned an invalid detail for ${id}`);
+          if (detail?.id !== id) throw new Error(`OSV returned an invalid detail for ${id}`);
           this.osvDetailCache.set(id, detail);
           details.push(detail);
         } catch (error) {
