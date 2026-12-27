@@ -64,6 +64,15 @@ function describeSnapshot(value?: UpdateSnapshot) {
     : `package.json: ${value.range} (${t('resolved version unavailable')})`;
 }
 
+function taskError(reason: unknown): Error {
+  if (reason instanceof Error) return reason;
+  if (reason && typeof reason === 'object') {
+    const message = 'message' in reason && typeof reason.message === 'string' ? reason.message : '';
+    return new Error(message || t('Unknown'), { cause: reason });
+  }
+  return new Error(String(reason));
+}
+
 // Register before executeTask: a short-lived process can finish before its promise resolves.
 function executeUpdateTask(
   vscode: typeof api,
@@ -78,7 +87,7 @@ function executeUpdateTask(
       settled = true;
       for (const listener of listeners) listener.dispose();
       pending.delete(disposable);
-      if (error) reject(error instanceof Error ? error : new Error(String(error)));
+      if (error) reject(taskError(error));
       else resolve(exitCode);
     };
     const disposable = { dispose: () => finish(null) };

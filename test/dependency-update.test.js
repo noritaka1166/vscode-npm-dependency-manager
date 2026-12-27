@@ -424,3 +424,17 @@ test('削除失敗時も一覧を更新し後続プロジェクトを処理し�
   assert.equal(calls.refresh, 1);
   assert.equal(calls.notices.at(-1).kind, 'error');
 });
+
+test('タスク起動時のエラーオブジェクトはメッセージを優先し、欠落時は不明と表示する', async () => {
+  for (const [reason, message] of [
+    [{ message: 'Task unavailable' }, 'Task unavailable'],
+    [{ code: 'ENOENT' }, 'Unknown']
+  ]) {
+    const { vscode } = harness({ onExecute: () => Promise.reject(reason) });
+    await assert.rejects(executeUpdateTask(vscode, { definition: { updateId: 'test' } }), {
+      name: 'Error',
+      message,
+      cause: reason
+    });
+  }
+});
