@@ -14,9 +14,7 @@
 
 **更新あり** でメジャー・マイナー・パッチの違いを確認し、**脆弱性あり** で調査が必要なパッケージに絞り込みます。デモではサンプルの `lodash` を開き、影響を受けるバージョンの範囲、深刻度、CVE 番号を確認します。
 
-![更新候補の一覧から脆弱性のある3件に絞り込み、lodash のセキュリティ情報を開く様子](https://raw.githubusercontent.com/noritaka1166/vscode-npm-dependency-manager/main/media/demo-security.gif)
-
-[更新候補と脆弱性の確認を動画で見る（MP4・約19秒）](https://raw.githubusercontent.com/noritaka1166/vscode-npm-dependency-manager/main/media/demo-security.mp4)
+![更新候補の一覧から脆弱性のある3件に絞り込み、lodash のセキュリティ情報を開く様子](media/demo-security.gif)
 
 ## クイックスタート
 
@@ -36,17 +34,13 @@
 
 一覧でパッケージ名を選ぶと、README とバージョン情報が並びます。デモでは `dayjs` のインストール手順とコード例を読みながら、右側でライセンスや週間ダウンロード数を確認します。
 
-![VS Code で dayjs の README をスクロールし、バージョンとパッケージ情報を確認する様子](https://raw.githubusercontent.com/noritaka1166/vscode-npm-dependency-manager/main/media/demo-readme.gif)
-
-[README 閲覧の動画を見る（MP4・約17秒）](https://raw.githubusercontent.com/noritaka1166/vscode-npm-dependency-manager/main/media/demo-readme.mp4)
+![VS Code で dayjs の README をスクロールし、バージョンとパッケージ情報を確認する様子](media/demo-readme.gif)
 
 ## 未使用パッケージの検出
 
 サンプルプロジェクトで `lodash` を検索し、未使用候補から選んで削除します。確認ダイアログで承認すると、依存関係の一覧が自動で更新され、6件から5件に変わります。
 
-![VS Code で lodash を検索し、未使用候補を確認してアンインストールする様子](https://raw.githubusercontent.com/noritaka1166/vscode-npm-dependency-manager/main/media/demo.gif)
-
-[デモ動画を開く（MP4・約20秒・音声なし）](https://raw.githubusercontent.com/noritaka1166/vscode-npm-dependency-manager/main/media/demo.mp4)
+![VS Code で lodash を検索し、未使用候補を確認してアンインストールする様子](media/demo.gif)
 
 ダッシュボードまたはサイドバーの「…」から **未使用パッケージを検出** を選択します。候補をチェックして Enter を押し、対象プロジェクトと名前を確認してからアンインストールします。
 

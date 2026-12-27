@@ -14,9 +14,7 @@
 
 Compare the resolved and latest versions, then use **Vulnerable** to focus on packages with known advisories. Open `lodash` in this sample project to see the affected version range, severity and CVE IDs.
 
-![The dashboard shows major, minor and patch updates, filters six packages down to three with advisories and opens the security details for lodash](https://raw.githubusercontent.com/noritaka1166/vscode-npm-dependency-manager/main/media/demo-security.gif)
-
-[Watch the security walkthrough (MP4, 19 seconds)](https://raw.githubusercontent.com/noritaka1166/vscode-npm-dependency-manager/main/media/demo-security.mp4)
+![The dashboard shows major, minor and patch updates, filters six packages down to three with advisories and opens the security details for lodash](media/demo-security.gif)
 
 ## Quick start
 
@@ -36,17 +34,13 @@ Compare the resolved and latest versions, then use **Vulnerable** to focus on pa
 
 Select a package name to open its README alongside version details. In this example, scroll through the `dayjs` installation instructions and code samples, then check the license and weekly downloads in the side panel.
 
-![Scrolling through the dayjs README and reviewing package metadata in VS Code](https://raw.githubusercontent.com/noritaka1166/vscode-npm-dependency-manager/main/media/demo-readme.gif)
-
-[Watch the README walkthrough (MP4, 17 seconds)](https://raw.githubusercontent.com/noritaka1166/vscode-npm-dependency-manager/main/media/demo-readme.mp4)
+![Scrolling through the dayjs README and reviewing package metadata in VS Code](media/demo-readme.gif)
 
 ## Finding unused packages
 
 Watch the dependency count drop from six to five as we search for `lodash`, review the unused package candidate and confirm its removal in a sample project.
 
-![The VS Code dashboard finds lodash, prompts for confirmation and refreshes the dependency list after removal](https://raw.githubusercontent.com/noritaka1166/vscode-npm-dependency-manager/main/media/demo.gif)
-
-[Open the demo video (MP4, 20 seconds, silent)](https://raw.githubusercontent.com/noritaka1166/vscode-npm-dependency-manager/main/media/demo.mp4)
+![The VS Code dashboard finds lodash, prompts for confirmation and refreshes the dependency list after removal](media/demo.gif)
 
 Choose **Find unused packages** in the dashboard or the sidebar overflow menu. Check candidates, press Enter, and review the projects and names before confirming removal.
 
