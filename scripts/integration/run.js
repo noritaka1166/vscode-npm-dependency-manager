@@ -1,4 +1,5 @@
 const fs = require('node:fs/promises');
+const os = require('node:os');
 const path = require('node:path');
 const { runTests } = require('@vscode/test-electron');
 
@@ -8,7 +9,10 @@ delete process.env.ELECTRON_RUN_AS_NODE;
 async function main() {
   const launchArgs = ['--disable-extensions', '--new-window'];
   // The default checkout path on macOS runners exceeds the 103-byte IPC socket limit.
-  const userData = process.platform === 'darwin' ? await fs.mkdtemp('/tmp/vsc-') : undefined;
+  const userData =
+    process.platform === 'darwin'
+      ? await fs.mkdtemp(path.join(os.homedir(), '.vsc-test-'))
+      : undefined;
   if (userData) launchArgs.push(`--user-data-dir=${userData}`);
   try {
     await runTests({
