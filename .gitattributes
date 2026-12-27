@@ -1,0 +1,5 @@
+# Keep Biome inputs consistent even when core.autocrlf is enabled.
+*.ts text eol=lf
+*.js text eol=lf
+*.css text eol=lf
+*.json text eol=lf
