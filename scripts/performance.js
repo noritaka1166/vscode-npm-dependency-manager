@@ -121,6 +121,41 @@ async function main() {
       await page.addScriptTag({ path });
     }
     const samples = await page.evaluate(benchmark);
+    const table = page.getByRole('table', { name: 'Dependencies' });
+    assert.equal(await table.getByRole('columnheader').count(), 11);
+    assert.equal(await table.getByRole('rowheader').count(), 500);
+    assert.equal(await table.getByRole('row').nth(1).getByRole('cell').count(), 10);
+    const scroller = page.locator('.tableScroller');
+    const action = table.getByRole('columnheader', { name: 'Action', exact: true });
+    const bounds = await scroller.boundingBox();
+    assert.ok((await action.boundingBox()).width <= 96);
+    const left = page.getByRole('button', { name: 'Scroll left' });
+    const right = page.getByRole('button', { name: 'Scroll right' });
+    await right.waitFor({ state: 'visible' });
+    assert.ok(await left.isDisabled());
+    await right.click();
+    await page.waitForFunction(() => document.querySelector('.tableScroller').scrollLeft > 0);
+    await left.click();
+    await page.waitForFunction(() => document.querySelector('.tableScroller').scrollLeft === 0);
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await right.waitFor({ state: 'hidden' });
+    await page.setViewportSize({ width: 1086, height: 900 });
+    await right.waitFor({ state: 'visible' });
+    assert.ok((await action.boundingBox()).x >= bounds.x);
+    assert.ok(await scroller.evaluate((el) => el.scrollWidth > el.clientWidth));
+    const rightEdge = await action.evaluate((el) => el.getBoundingClientRect().right);
+    assert.ok(rightEdge <= bounds.x + bounds.width);
+    await scroller.focus();
+    await page.keyboard.press('End');
+    await scroller.evaluate((el) => {
+      el.scrollLeft = el.scrollWidth;
+    });
+    assert.ok(
+      Math.abs((await action.evaluate((el) => el.getBoundingClientRect().right)) - rightEdge) < 12
+    );
+    await page.locator('#skipToDependencies').focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'dependenciesTitle');
     await page.click('#batchRun');
     assert.deepEqual(
       (await page.evaluate(() => window.batch)).sort((a, b) => a - b),
@@ -131,31 +166,38 @@ async function main() {
     assert.equal(await page.locator('.packageCard [data-batch-index]:checked').count(), 111);
     await page.click('#offlineButton');
     assert.equal(await page.evaluate(() => window.offlineRequest), true);
-    await page.evaluate(() => {
-      const row = {
-        name: 'example',
-        type: 'dependencies',
-        currentVersion: '^1',
-        resolvedVersion: '1.0.0',
-        previousVersion: '2.0.0',
-        cachedAt: Date.now(),
-        auditStatus: 'unknown',
-        lockStatus: 'locked',
-        projectLabel: 'a/package.json',
-        versionDifference: '1.0.0, 1.1.0'
-      };
-      const send = (data) =>
-        window.dispatchEvent(new MessageEvent('message', { origin: location.origin, data }));
-      send({
-        type: 'state',
-        dependencies: [row],
-        offline: true,
-        searchQuery: '',
-        differenceCount: 1
+    const showProjects = () =>
+      page.evaluate(() => {
+        const row = {
+          name: 'example',
+          type: 'dependencies',
+          currentVersion: '^1',
+          resolvedVersion: '1.0.0',
+          previousVersion: '2.0.0',
+          cachedAt: Date.now(),
+          auditStatus: 'unknown',
+          lockStatus: 'locked',
+          projectPath: 'a/package.json',
+          projectLabel: 'a/package.json',
+          versionDifference: '1.0.0, 1.1.0'
+        };
+        const send = (data) =>
+          window.dispatchEvent(new MessageEvent('message', { origin: location.origin, data }));
+        send({
+          type: 'state',
+          dependencies: [
+            row,
+            { ...row, projectLabel: 'b/package.json', projectPath: 'b/package.json' }
+          ],
+          offline: true,
+          searchQuery: '',
+          differenceCount: 1
+        });
       });
-    });
-    assert.match(await page.locator('.packageCard').innerText(), /previous/);
-    assert.equal(await page.locator('.packageCard .versionWarning').count(), 1);
+    await showProjects();
+    await page.locator('.packageCard .name').nth(1).press('Enter');
+    assert.match(await page.locator('.packageCard').first().innerText(), /previous/);
+    assert.equal(await page.locator('.packageCard .versionWarning').count(), 2);
     assert.equal(await page.locator('[data-update-package]').count(), 0);
     await page.evaluate(() =>
       window.dispatchEvent(
@@ -175,6 +217,13 @@ async function main() {
       )
     );
     assert.equal(await page.locator('#refreshPackageButton').isDisabled(), true);
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'packageTitle');
+    await page.locator('#backButton').press('Enter');
+    await showProjects();
+    assert.equal(
+      await page.evaluate(() => document.activeElement.dataset.projectPath),
+      'b/package.json'
+    );
     assert.deepEqual(errors, []);
     const report = [
       '## Dashboard performance (500 packages, 11 columns)',

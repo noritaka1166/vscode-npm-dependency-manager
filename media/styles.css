@@ -1771,3 +1771,138 @@ input[data-batch-index] {
 #offlineButton[aria-pressed="true"] {
   border-color: var(--vscode-focusBorder);
 }
+
+.skipLink {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 100;
+  padding: 8px 12px;
+  background: var(--vscode-button-background);
+  color: var(--vscode-button-foreground);
+}
+.skipLink:not(:focus) {
+  transform: translateY(-150%);
+}
+.listNotice {
+  border-left: 3px solid var(--vscode-editorWarning-foreground);
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  background: var(--vscode-editorWidget-background);
+  overflow-wrap: anywhere;
+}
+.listNotice p {
+  margin: 4px 0;
+}
+.row:focus-within,
+.packageCard:focus-within {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}
+.tableScroller:focus-visible {
+  outline-offset: -2px;
+}
+.row .name {
+  min-height: 26px;
+}
+.row .name:focus-visible {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.row .actionCell,
+.columnHeader[data-column-header="action"] {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--vscode-editor-background, Canvas);
+  box-shadow: -1px 0 var(--vscode-widget-border, GrayText);
+}
+.columnHeader[data-column-header="action"] {
+  background: var(--vscode-editorWidget-background, Canvas);
+}
+.list :focus-visible:not(.actionCell *) {
+  scroll-margin-right: var(--action-width);
+}
+@media (min-width: 821px) {
+  .dashboardHeader {
+    padding: 12px 0;
+  }
+  .headerTitle h1 {
+    font-size: 21px;
+  }
+  .overviewCard {
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    padding: 10px 14px;
+    gap: 2px 10px;
+  }
+  .overviewCard strong {
+    grid-area: 1 / 2 / 3 / 3;
+    font-size: 24px;
+  }
+  .overviewCard small {
+    font-size: 12px;
+  }
+  .row.head {
+    font-size: 12px;
+    color: var(--vscode-foreground);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
+}
+@media (forced-colors: active) {
+  .overviewCard[aria-pressed="true"] {
+    border: 2px solid Highlight;
+  }
+  .row .actionCell,
+  .columnHeader[data-column-header="action"] {
+    border-left: 1px solid CanvasText;
+  }
+  :focus-visible {
+    outline: 2px solid Highlight;
+  }
+}
+
+.tableTools,
+#scrollTools:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#scrollTools {
+  color: var(--vscode-descriptionForeground);
+  font-size: 12px;
+}
+#scrollTools button {
+  width: 30px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--vscode-widget-border, transparent);
+  border-radius: 4px;
+  font-size: 16px;
+  background: var(--vscode-button-secondaryBackground);
+  color: var(--vscode-button-secondaryForeground);
+  cursor: pointer;
+}
+#scrollTools button[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+#scrollTools button[aria-disabled="false"]:hover {
+  background: var(--vscode-button-secondaryHoverBackground);
+}
+.moreRight .actionCell,
+.moreRight [data-column-header="action"] {
+  box-shadow: -5px 0 8px -4px var(--vscode-widget-shadow, #0008);
+}
+.actionCell .updateButton {
+  padding-inline: 4px;
+  font-size: 11px;
+}

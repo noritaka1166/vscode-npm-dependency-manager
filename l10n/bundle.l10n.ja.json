@@ -1,4 +1,8 @@
 {
+  "Scroll left": "左へスクロール",
+  "Scroll right": "右へスクロール",
+  "Scroll horizontally": "横スクロール",
+  "Skip to dependencies": "依存関係の一覧へ移動",
   "Work offline": "オフラインに切り替え",
   "Go online": "オンラインに戻す",
   "Offline. Showing local data and previous results. Security checks are paused.": "オフラインです。ローカル情報と前回の結果を表示しています。セキュリティ検査は停止中です。",

@@ -42,9 +42,9 @@
       defaultWidth: 128,
       maxWidth: 300
     },
-    { key: 'update', label: t('Update'), minWidth: 68, defaultWidth: 88, maxWidth: 220 },
+    { key: 'update', label: t('Update'), minWidth: 68, defaultWidth: 76, maxWidth: 220 },
     { key: 'risk', label: t('Risk'), minWidth: 86, defaultWidth: 120, maxWidth: 420 },
-    { key: 'action', label: t('Action'), minWidth: 72, defaultWidth: 88, maxWidth: 220 }
+    { key: 'action', label: t('Action'), minWidth: 68, defaultWidth: 72, maxWidth: 96 }
   ];
   const allTableColumns = [packageColumn, ...tableColumns];
   const defaultVisibleColumns = ['current', 'latest', 'update', 'risk', 'action'];
@@ -56,6 +56,13 @@
   let loadTimer: ReturnType<typeof setTimeout>;
   let responseTimer: ReturnType<typeof setTimeout>;
   let listScrollTop = 0;
+  let listScrollLeft = 0;
+  let returnPackage: string | undefined;
+
+  function packageKey(button: HTMLButtonElement) {
+    const { package: name, projectPath, dependencyType } = button.dataset;
+    return JSON.stringify([name, projectPath, dependencyType]);
+  }
   let showingDetail = false;
   const filterDefaults = {
     filter: 'all',
@@ -245,6 +252,7 @@
     const focusedId = document.activeElement?.id;
     const visibleDependencies = getVisibleDependencies();
     app.innerHTML = DOMPurify.sanitize(`
+      <button id="skipToDependencies" class="skipLink">${t('Skip to dependencies')}</button>
       <section class="dashboardHeader">
         <div class="headerTitle">
           <h1>npm Packages</h1>
@@ -303,8 +311,15 @@
       </section>
       <section class="dependencySection">
         <div class="sectionHeader">
-          <div><h2>${t('Dependencies')}</h2><p id="resultCount" role="status" aria-live="polite">${t('{0} of {1} packages', formatNumber(visibleDependencies.length), formatNumber(state.dependencies.length))}</p></div>
-          ${renderColumnPicker()}
+          <div><h2 id="dependenciesTitle" tabindex="-1">${t('Dependencies')}</h2><p id="resultCount" role="status" aria-live="polite">${t('{0} of {1} packages', formatNumber(visibleDependencies.length), formatNumber(state.dependencies.length))}</p></div>
+          <div class="tableTools">
+            <div id="scrollTools" hidden>
+              <button type="button" aria-controls="dependencyTable" aria-label="${t('Scroll left')}">←</button>
+              <span>${t('Scroll horizontally')}</span>
+              <button type="button" aria-controls="dependencyTable" aria-label="${t('Scroll right')}">→</button>
+            </div>
+            ${renderColumnPicker()}
+          </div>
         </div>
         ${
           !state.isLoading && batchIndices.size
@@ -319,6 +334,9 @@
         <div id="dependencyTable">${renderDependencyContent(visibleDependencies)}</div>
       </section>
     `);
+    requiredElement('skipToDependencies').addEventListener('click', () => {
+      requiredElement('dependenciesTitle').focus();
+    });
     requiredElement('packageSelect').addEventListener('change', (event) => {
       clearTimeout(searchTimer);
       sendFilters();
@@ -412,7 +430,18 @@
     bindColumnResizers();
     updateFilterControls();
     if (focusedId) document.getElementById(focusedId)?.focus();
-    if (showingDetail) window.scrollTo(0, listScrollTop);
+    if (showingDetail || returnPackage) {
+      const scroller = document.querySelector('.tableScroller');
+      if (scroller) scroller.scrollLeft = listScrollLeft;
+      window.scrollTo(0, listScrollTop);
+      const origin = Array.from(
+        document.querySelectorAll<HTMLButtonElement>('.name[data-package]')
+      ).find((button) => packageKey(button) === returnPackage);
+      const target = origin ?? requiredElement('dependenciesTitle');
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      returnPackage = undefined;
+    }
     showingDetail = false;
   }
 
@@ -606,8 +635,9 @@
         )
       );
     return (
-      notices.map((notice) => `<p role="status">${escapeHtml(notice)}</p>`).join('') +
-      renderDependencyTable(visibleDependencies)
+      (notices.length
+        ? `<div class="listNotice" role="status">${notices.map((notice) => `<p>${escapeHtml(notice)}</p>`).join('')}</div>`
+        : '') + renderDependencyTable(visibleDependencies)
     );
   }
 
@@ -726,6 +756,11 @@
   function bindPackageButtons(root: ParentNode = document) {
     root.querySelectorAll<HTMLButtonElement>('.name[data-package]').forEach((button) => {
       button.addEventListener('click', () => {
+        if (document.getElementById('dependencyTable')) {
+          returnPackage = packageKey(button);
+          listScrollTop = window.scrollY;
+          listScrollLeft = document.querySelector('.tableScroller')?.scrollLeft ?? 0;
+        }
         if (button.dataset.projectPath) {
           vscode.postMessage({
             type: 'openPackage',
@@ -735,7 +770,6 @@
           });
           return;
         }
-        if (document.getElementById('dependencyTable')) listScrollTop = window.scrollY;
         vscode.postMessage({ type: 'openPackage', name: button.dataset.package ?? '' });
       });
     });
@@ -850,17 +884,17 @@
     const visibleColumnDefs = tableColumns.filter((column) => visibleColumns.includes(column.key));
 
     return `
-      <div class="tableScroller">
-        <div class="list">
-        <div class="row head">
+      <div class="tableScroller" tabindex="0" role="region" aria-labelledby="dependenciesTitle" aria-describedby="resultCount">
+        <div class="list" role="table" aria-labelledby="dependenciesTitle">
+        <div class="row head" role="row">
           ${renderHeaderCell(packageColumn)}
           ${visibleColumnDefs.map(renderHeaderCell).join('')}
         </div>
         ${dependencies
           .map(
             (dependency) => `
-          <div class="row ${getUpdateRowClass(dependency)}">
-            <div class="batchPackage">${batchCheckbox(dependency)}<button class="name ${dependency.status}" data-package="${escapeAttr(dependency.name)}" ${dependency.projectPath ? `data-project-path="${escapeAttr(dependency.projectPath)}" data-dependency-type="${escapeAttr(dependency.type)}"` : ''} title="${escapeAttr(dependency.description || dependency.name)}">
+          <div class="row ${getUpdateRowClass(dependency)}" role="row">
+            <div class="batchPackage" role="rowheader">${batchCheckbox(dependency)}<button class="name ${dependency.status}" data-package="${escapeAttr(dependency.name)}" ${dependency.projectPath ? `data-project-path="${escapeAttr(dependency.projectPath)}" data-dependency-type="${escapeAttr(dependency.type)}"` : ''} title="${escapeAttr(dependency.description || dependency.name)}">
               ${escapeHtml(dependency.name)}${projectOrigin(dependency)}
             </button></div>
             ${visibleColumnDefs.map((column) => renderDependencyCell(column.key, dependency)).join('')}
@@ -894,7 +928,7 @@
 
   function renderHeaderCell(column) {
     return `
-      <span class="columnHeader" data-column-header="${escapeAttr(column.key)}">
+      <span role="columnheader" aria-label="${escapeAttr(column.label)}" class="columnHeader" data-column-header="${escapeAttr(column.key)}">
         <span>${escapeHtml(column.label)}</span>
         <span class="columnResizeHandle" data-column-resize="${escapeAttr(column.key)}" title="${escapeAttr(t('Resize {0} (arrow keys)', column.label))}" tabindex="0" role="separator" aria-label="${escapeAttr(t('Resize {0}', column.label))}" aria-orientation="vertical" aria-valuemin="${column.minWidth}" aria-valuemax="${column.maxWidth}" aria-valuenow="${getColumnWidth(column.key)}"></span>
       </span>
@@ -904,25 +938,25 @@
   function renderDependencyCell(columnKey, dependency) {
     switch (columnKey) {
       case 'type':
-        return `<span class="pill">${dependency.type === 'dependencies' ? t('dep') : t('dev')}</span>`;
+        return `<span role="cell" class="pill">${dependency.type === 'dependencies' ? t('dep') : t('dev')}</span>`;
       case 'license':
-        return `<span class="licenseCell">${renderLicense(dependency.license)}</span>`;
+        return `<span role="cell" class="licenseCell">${renderLicense(dependency.license)}</span>`;
       case 'current':
-        return `<span class="version">${escapeHtml(dependency.currentVersion)}</span>`;
+        return `<span role="cell" class="version">${escapeHtml(dependency.currentVersion)}</span>`;
       case 'lock':
-        return `<span class="lockCell">${renderLockBadge(dependency)}</span>`;
+        return `<span role="cell" class="lockCell">${renderLockBadge(dependency)}</span>`;
       case 'currentPublished':
-        return `<span class="version">${renderDate(dependency.resolvedPublishedAt)}</span>`;
+        return `<span role="cell" class="version">${renderDate(dependency.resolvedPublishedAt)}</span>`;
       case 'latest':
-        return `<span class="version">${renderLatest(dependency, '-')}</span>`;
+        return `<span role="cell" class="version">${renderLatest(dependency, '-')}</span>`;
       case 'latestPublished':
-        return `<span class="version">${renderDate(dependency.latestPublishedAt)}</span>`;
+        return `<span role="cell" class="version">${renderDate(dependency.latestPublishedAt)}</span>`;
       case 'update':
-        return `<span class="update">${renderUpdate(dependency)}</span>`;
+        return `<span role="cell" class="update">${renderUpdate(dependency)}</span>`;
       case 'risk':
-        return `<span class="risk">${renderRisk(dependency)}</span>`;
+        return `<span role="cell" class="risk">${renderRisk(dependency)}</span>`;
       case 'action':
-        return `<span class="actionCell">${renderUpdateAction(dependency)}</span>`;
+        return `<span role="cell" class="actionCell">${renderUpdateAction(dependency)}</span>`;
       default:
         return '';
     }
@@ -1024,6 +1058,12 @@
     const visibleColumnDefs = tableColumns.filter((column) =>
       normalizeVisibleColumns(state.visibleColumns).includes(column.key)
     );
+    list.style.setProperty(
+      '--action-width',
+      visibleColumnDefs.some((column) => column.key === 'action')
+        ? `${getColumnWidth('action') + 12}px`
+        : '0px'
+    );
     list.style.setProperty('--dependency-columns', getDependencyGridTemplate(visibleColumnDefs));
     list.style.setProperty(
       '--dependency-min-width',
@@ -1031,7 +1071,38 @@
     );
   }
 
+  let tableObserver: ResizeObserver | undefined;
+
+  function bindTableScroll() {
+    tableObserver?.disconnect();
+    const tools = document.getElementById('scrollTools');
+    if (!tools) return;
+    tools.hidden = true;
+    const scroller = document.querySelector<HTMLElement>('.tableScroller');
+    const list = scroller?.querySelector('.list');
+    if (!scroller || !list) return;
+    const [left, right] = tools.querySelectorAll('button');
+    const sync = () => {
+      const limit = scroller.scrollWidth - scroller.clientWidth;
+      tools.hidden = limit <= 1;
+      left.setAttribute('aria-disabled', String(scroller.scrollLeft <= 1));
+      right.setAttribute('aria-disabled', String(scroller.scrollLeft >= limit - 1));
+      scroller.classList.toggle('moreRight', scroller.scrollLeft < limit - 1);
+    };
+    for (const button of [left, right]) {
+      button.onclick = () => {
+        if (button.getAttribute('aria-disabled') === 'true') return;
+        scroller.scrollBy({ left: (button === left ? -1 : 1) * scroller.clientWidth * 0.7 });
+      };
+    }
+    scroller.addEventListener('scroll', sync);
+    tableObserver = new ResizeObserver(sync);
+    tableObserver.observe(scroller);
+    tableObserver.observe(list);
+  }
+
   function bindColumnResizers() {
+    bindTableScroll();
     applyColumnWidths();
     document.querySelectorAll('[data-column-resize]').forEach(bindColumnResizer);
   }
@@ -1109,6 +1180,7 @@
   }
 
   function renderDetail(detail) {
+    tableObserver?.disconnect();
     renderedRows.clear();
     showingDetail = true;
     let updateButtonMarkup = '';
@@ -1122,7 +1194,7 @@
           <button id="backButton" class="backButton" title="${t('Back to dependencies')}" aria-label="${t('Back to dependencies')}">‹</button>
           <div class="packageIdentity">
             <div class="packageTitleLine">
-              <h1>${escapeHtml(detail.name)}</h1>
+              <h1 id="packageTitle" tabindex="-1">${escapeHtml(detail.name)}</h1>
               <span class="risk packageRisk">${renderRisk(detail)}</span>
               ${updateButtonMarkup}
               <button id="copyPackageButton" class="secondaryButton compactButton">${t('Copy Package Info…')}</button>
@@ -1198,6 +1270,7 @@
       </div>
     `);
 
+    requiredElement('packageTitle').focus();
     requiredElement('backButton').addEventListener('click', () => {
       vscode.postMessage({ type: 'backToList' });
     });
@@ -1257,18 +1330,21 @@
   }
 
   function renderLoading(message) {
+    tableObserver?.disconnect();
     renderedRows.clear();
     const container = document.createElement('div');
     container.className = 'center';
     const spinner = document.createElement('div');
     spinner.className = 'spinner';
     const text = document.createElement('p');
+    text.setAttribute('role', 'status');
     text.textContent = String(message || t('Loading...'));
     const back = document.createElement('button');
     back.textContent = t('Back to dependencies');
     back.addEventListener('click', () => vscode.postMessage({ type: 'backToList' }));
     container.append(spinner, text, back);
     app.replaceChildren(container);
+    back.focus();
   }
 
   function renderInlineLoading(message) {
@@ -1281,9 +1357,11 @@
   }
 
   function renderError(message) {
+    tableObserver?.disconnect();
     const container = document.createElement('div');
     container.className = 'center error';
     const text = document.createElement('p');
+    text.setAttribute('role', 'alert');
     text.textContent = String(message || '');
     const retryButton = document.createElement('button');
     retryButton.id = 'retryButton';
@@ -1291,6 +1369,7 @@
     retryButton.addEventListener('click', () => vscode.postMessage({ type: 'backToList' }));
     container.append(text, retryButton);
     app.replaceChildren(container);
+    retryButton.focus();
   }
 
   function renderLicenseOptions() {
@@ -1573,7 +1652,7 @@
       return `<span class="mutedDash">-</span>`;
     }
 
-    return `<button class="secondaryButton compactButton updateButton" data-update-package="${escapeAttr(dependency.name)}" ${state.updateBusy ? 'disabled' : ''} title="${escapeAttr(t('Choose a version of {0}', dependency.name))}">${t('Update…')}</button>`;
+    return `<button class="secondaryButton compactButton updateButton" data-update-package="${escapeAttr(dependency.name)}" ${state.updateBusy ? 'disabled' : ''} aria-label="${escapeAttr(t('Update {0}', dependency.name))}" title="${escapeAttr(t('Choose a version of {0}', dependency.name))}">${t('Update…')}</button>`;
   }
 
   function canUpdateDependency(dependency) {
