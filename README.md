@@ -8,11 +8,71 @@
 
 [日本語](README.ja.md)
 
-Use npm-dependency-manager to inspect, update and uninstall npm dependencies in VS Code. Compare versions across projects, review vulnerabilities and find packages that may be unused.
+**Manage npm dependencies without leaving VS Code.** Spot outdated packages, investigate vulnerabilities and read package READMEs before choosing what to update. Works with npm, pnpm, Yarn and Bun.
 
-The extension follows the VS Code display language. It supports Japanese and English, with English as the fallback. Run **Configure Display Language** in the Command Palette and restart VS Code to switch languages. Package READMEs and messages from external services keep their original language.
+## Review outdated and vulnerable packages
 
-![npm-dependency-manager demo](https://raw.githubusercontent.com/noritaka1166/vscode-npm-dependency-manager/main/media/demo.gif)
+Compare the resolved and latest versions, then use **Vulnerable** to focus on packages with known advisories. Open `lodash` in this sample project to see the affected version range, severity and CVE IDs.
+
+![The dashboard shows major, minor and patch updates, filters six packages down to three with advisories and opens the security details for lodash](https://raw.githubusercontent.com/noritaka1166/vscode-npm-dependency-manager/main/media/demo-security.gif)
+
+[Watch the security walkthrough (MP4, 19 seconds)](https://raw.githubusercontent.com/noritaka1166/vscode-npm-dependency-manager/main/media/demo-security.mp4)
+
+## Quick start
+
+1. [Install the extension from the Marketplace](https://marketplace.visualstudio.com/items?itemName=noritaka1166.npm-dependency-manager) and open a folder containing a `package.json` in VS Code.
+2. Select **npm Packages** in the Activity Bar or run **npm Packages: Show Dashboard** from the Command Palette.
+3. If the workspace contains multiple projects, choose a `package.json` or select **All projects**.
+
+| Goal | Where to start |
+| --- | --- |
+| Check how to use a package | Select its name to [read its README](#read-package-readmes-in-vs-code). |
+| Clean up dependencies | [Find unused packages](#finding-unused-packages), review the candidates and confirm which ones to uninstall. |
+| Update dependencies | [Choose a version](#updating-a-dependency) for one package or [update multiple packages](#updating-multiple-dependencies) together. |
+| Investigate a vulnerability | Search for a CVE or GHSA ID and select a package name to review the advisory. |
+| Share a report | [Export](#review-and-export-a-monorepo) filtered rows to CSV or generate an SBOM for each project. |
+
+## Read package READMEs in VS Code
+
+Select a package name to open its README alongside version details. In this example, scroll through the `dayjs` installation instructions and code samples, then check the license and weekly downloads in the side panel.
+
+![Scrolling through the dayjs README and reviewing package metadata in VS Code](https://raw.githubusercontent.com/noritaka1166/vscode-npm-dependency-manager/main/media/demo-readme.gif)
+
+[Watch the README walkthrough (MP4, 17 seconds)](https://raw.githubusercontent.com/noritaka1166/vscode-npm-dependency-manager/main/media/demo-readme.mp4)
+
+## Finding unused packages
+
+Watch the dependency count drop from six to five as we search for `lodash`, review the unused package candidate and confirm its removal in a sample project.
+
+![The VS Code dashboard finds lodash, prompts for confirmation and refreshes the dependency list after removal](https://raw.githubusercontent.com/noritaka1166/vscode-npm-dependency-manager/main/media/demo.gif)
+
+[Open the demo video (MP4, 20 seconds, silent)](https://raw.githubusercontent.com/noritaka1166/vscode-npm-dependency-manager/main/media/demo.mp4)
+
+Choose **Find unused packages** in the dashboard or the sidebar overflow menu. Check candidates, press Enter, and review the projects and names before confirming removal.
+
+The local scan looks for direct dependency names in source files, configuration and scripts under each selected project. It skips `@types/*` and `workspace:` declarations. Dynamic imports, implicit plugins and differently named CLI tools can be missed. Comments and nested projects can also make an unused package appear used.
+
+## Uninstalling packages
+
+Save the affected `package.json` files in a trusted workspace. Select one or more direct dependencies in the sidebar and right-click **Uninstall**. In the dashboard, check the packages and choose **Uninstall**.
+
+Review the projects and package names before confirming. The extension runs npm, Yarn, pnpm or Bun for each project and refreshes the list afterwards. A failure stops subsequent commands. Completed removals are kept.
+
+## Updating multiple dependencies
+
+1. Save your manifests. In a trusted workspace, check individual packages or choose **Select visible updates**. Filtering a row out clears its selection.
+2. Choose **Update**. Review the projects, versions, major upgrades, Node.js requirements and deprecation notices. Each target is the registry's `latest` version, which can fall outside the declared range.
+3. Choose **Run updates**. The extension runs one command per project and dependency group, separating production and development dependencies. If a command fails or is cancelled, remaining commands stop. Earlier changes are not rolled back.
+
+Bulk updates are enabled only when every selected package qualifies. A package qualifies when a newer version is available for a direct registry dependency with a known current version (from a parsed lockfile or an exact declaration). Use individual updates to choose a different target.
+
+## Updating a dependency
+
+Select **Update…** in the list or **Choose version…** in package details. Choose an update target and review the project path, current version, target version, and any Node.js requirement or deprecation notice before selecting **Run command**. **Copy command** copies the command without running or tracking it.
+
+The task terminal shows installation logs. When the command ends, the dashboard displays success, failure, or an unconfirmed outcome (for example, cancellation without an exit code), rereads the original project's files, and refreshes dependency and security information. Results are kept per project for the current extension session. Only one update runs at a time.
+
+Version selection supports registry dependencies declared with a semantic version range. Save `package.json` first; file, Git, workspace, and alias dependencies are not supported. A version within the declared range does not guarantee compatibility. The package manager controls the saved version range. When a lockfile cannot resolve the current version, the result shows the declaration and marks the resolved version unavailable. A successful command and a failed information refresh are reported separately.
 
 ## Review and export a monorepo
 
@@ -71,34 +131,6 @@ The list shows local manifest and lockfile data first, followed by registry and 
 - Opens README external links through VS Code.
 - Includes cache controls and explicit refresh actions for registry, audit, README, dependency, and download data.
 
-## Finding unused packages
-
-Choose **Find unused packages** in the dashboard or the sidebar overflow menu. Check candidates, press Enter, and review the projects and names before confirming removal.
-
-The local scan looks for direct dependency names in source files, configuration and scripts under each selected project. It skips `@types/*` and `workspace:` declarations. Dynamic imports, implicit plugins and differently named CLI tools can be missed. Comments and nested projects can also make an unused package appear used.
-
-## Uninstalling packages
-
-Save the affected `package.json` files in a trusted workspace. Select one or more direct dependencies in the sidebar and right-click **Uninstall**. In the dashboard, check the packages and choose **Uninstall**.
-
-Review the projects and package names before confirming. The extension runs npm, Yarn, pnpm or Bun for each project and refreshes the list afterwards. A failure stops subsequent commands. Completed removals are kept.
-
-## Updating multiple dependencies
-
-1. Save your manifests. In a trusted workspace, check individual packages or choose **Select visible updates**. Filtering a row out clears its selection.
-2. Choose **Update**. Review the projects, versions, major upgrades, Node.js requirements and deprecation notices. Each target is the registry's `latest` version, which can fall outside the declared range.
-3. Choose **Run updates**. The extension runs one command per project and dependency group, separating production and development dependencies. If a command fails or is cancelled, remaining commands stop. Earlier changes are not rolled back.
-
-Bulk updates are enabled only when every selected package qualifies. A package qualifies when a newer version is available for a direct registry dependency with a known current version (from a parsed lockfile or an exact declaration). Use individual updates to choose a different target.
-
-## Updating a dependency
-
-Select **Update…** in the list or **Choose version…** in package details. Choose an update target and review the project path, current version, target version, and any Node.js requirement or deprecation notice before selecting **Run command**. **Copy command** copies the command without running or tracking it.
-
-The task terminal shows installation logs. When the command ends, the dashboard displays success, failure, or an unconfirmed outcome (for example, cancellation without an exit code), rereads the original project's files, and refreshes dependency and security information. Results are kept per project for the current extension session. Only one update runs at a time.
-
-Version selection supports registry dependencies declared with a semantic version range. Save `package.json` first; file, Git, workspace, and alias dependencies are not supported. A version within the declared range does not guarantee compatibility. The package manager controls the saved version range. When a lockfile cannot resolve the current version, the result shows the declaration and marks the resolved version unavailable. A successful command and a failed information refresh are reported separately.
-
 ## Requirements
 
 The extension reads package metadata from the public npm registry and related npm APIs:
@@ -126,18 +158,6 @@ To provide current package and security information, it makes requests only to t
 
 No account, API key, or sign-in is required. The extension does not send your workspace source files or credentials to these services.
 
-## Usage
-
-1. Open a Node.js workspace in VS Code.
-2. Select the `npm Packages` activity bar view.
-3. Pick a `package.json` from the dashboard dropdown when the workspace contains more than one.
-4. Use the sticky search and filters to narrow the list.
-5. Select a package to open the package detail page.
-6. Adjust visible columns or resize column widths when you want a denser or simpler table.
-7. Expand packages in the sidebar to inspect transitive dependencies.
-8. Select **Export SBOM** in the dashboard, or run the export command, then choose CycloneDX or SPDX JSON.
-9. Select **Export CSV** to save all direct dependencies or the current search and filter results as a spreadsheet-friendly report.
-
 ## Commands
 
 - `npm Packages: Show Dashboard`
@@ -147,6 +167,8 @@ No account, API key, or sign-in is required. The extension does not send your wo
 - `npm Packages: Open Package`
 - `npm Packages: Copy Package Info…`
 - `npm Packages: Find Unused Packages`
+
+The extension follows the VS Code display language. It supports Japanese and English, with English as the fallback. Run **Configure Display Language** in the Command Palette and restart VS Code to switch languages. Package READMEs and messages from external services keep their original language.
 
 ## Known Limitations
 

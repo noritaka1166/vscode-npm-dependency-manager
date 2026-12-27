@@ -28,3 +28,5 @@ lib/**
 media/*.ts
 tsconfig*.json
 out/**/*.map
+media/demo*.gif
+media/demo*.mp4
