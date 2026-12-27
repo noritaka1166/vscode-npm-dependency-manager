@@ -24,6 +24,13 @@
 
 - Fixed a `filterDependencyEntries is not defined` error when expanding a package in the sidebar.
 - Recover from missed dashboard updates, stalled registry requests and workspace search failures. Stop retrying README paths after a network timeout.
+- Show the error message instead of `[object Object]` when an update or uninstall task fails to start.
+
+### Security
+
+- Updated minimatch to 11.0.28 in the extension and its packaging tools to address two security vulnerabilities.
+- Updated DOMPurify to 3.5.2 and markdown-it to 15.2.1.
+- Added an HTML sanitization step with sanitize-html before displaying package READMEs.
 
 ## 0.0.10
 
