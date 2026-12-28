@@ -767,7 +767,7 @@ function collectTransitiveAdvisories(
     };
     Object.keys(dependencies).forEach((dependencyName) => {
       const child = resolveLockDependency(packageInfo.path, dependencyName, lockInfo);
-      if (!child) {
+      if (!child || seenPaths.has(child.path)) {
         return;
       }
 

@@ -1002,3 +1002,30 @@ test('未使用検出のキャンセルやプロジェクトの変更では削�
     assert.equal(Boolean(error), mode === 'changed');
   }
 });
+
+test('npm lockfile v1 の requires にあるルート配置の間接依存も詳細のOSV照会に含める', async () => {
+  const { model } = createModel(
+    new Map([
+      ['/a/package.json', { dependencies: { example: '^1.0.0' } }],
+      [
+        '/a/package-lock.json',
+        {
+          lockfileVersion: 1,
+          dependencies: {
+            example: { version: '1.0.0', requires: { child: '^2.0.0' } },
+            child: { version: '2.0.0' }
+          }
+        }
+      ]
+    ])
+  );
+  const { osvInputs } = stubRegistryAndSecurity(model);
+  model.selectedPackageJson = '/a/package.json';
+  await model.loadDependencies();
+  osvInputs.length = 0;
+  await model.getDetail('example');
+  assert.deepEqual(
+    osvInputs.flat().map((item) => item.name),
+    ['example', 'child']
+  );
+});

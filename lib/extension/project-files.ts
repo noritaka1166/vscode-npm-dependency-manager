@@ -254,7 +254,9 @@ function collectLockDependencyInfo(
   Object.entries(dependencies || {}).forEach(([name, info]) => {
     if (info?.version) {
       const packagePath = `${parentPath}/${name}`;
-      setLockPackage(packages, normalizeLockPackage(name, info, packagePath));
+      // npm v1 stores dependency ranges in requires, including hoisted packages.
+      const dependencies = { ...info.dependencies, ...info.requires };
+      setLockPackage(packages, normalizeLockPackage(name, { ...info, dependencies }, packagePath));
     }
     if (info?.dependencies) {
       collectLockDependencyInfo(info.dependencies, packages, `${parentPath}/${name}/node_modules`);

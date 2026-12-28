@@ -32,6 +32,7 @@ export interface LockPackage extends Manifest {
   depth: number;
 }
 export interface RawLockPackage {
+  requires?: Ranges;
   version?: string;
   dependencies?: Record<string, RawLockPackage>;
 }

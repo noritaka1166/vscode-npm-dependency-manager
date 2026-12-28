@@ -315,7 +315,8 @@ test('ロック依存グラフから監査とOSVの推移的な脆弱性を同�
   const leaf = {
     name: 'leaf',
     version: '1.0.0',
-    path: 'node_modules/root/node_modules/child/node_modules/leaf'
+    path: 'node_modules/root/node_modules/child/node_modules/leaf',
+    dependencies: { root: '^1.0.0' }
   };
   const lockInfo = {
     exists: true,
@@ -339,6 +340,7 @@ test('ロック依存グラフから監査とOSVの推移的な脆弱性を同�
   service.getOsvVulnerabilities = async () =>
     new Map([
       ['child@1.0.0', [{ id: 'OSV-child', severity: 'moderate' }]],
+      ['root@1.0.0', [{ id: 'OSV-root', severity: 'high' }]],
       ['leaf@1.0.0', [{ id: 'OSV-leaf', severity: 'low' }]]
     ]);
   service.getThreatIntelForCves = async () => ({
