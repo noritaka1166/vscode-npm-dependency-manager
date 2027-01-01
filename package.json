@@ -19,7 +19,7 @@
   },
   "homepage": "https://github.com/noritaka1166/vscode-npm-dependency-manager#readme",
   "engines": {
-    "vscode": "^1.90.0"
+    "vscode": "^1.123.0"
   },
   "categories": [
     "Other",
@@ -182,7 +182,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",
-    "@types/node": "^20.19.43",
+    "@types/node": "^24.19.5",
     "@types/sanitize-html": "^2.16.2",
     "@types/semver": "^7.8.0",
     "@types/vscode": "^1.90.0",
