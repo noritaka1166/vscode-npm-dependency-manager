@@ -57,7 +57,7 @@ export interface Project {
   label: string;
   lockInfo: LockInfo;
 }
-export interface Advisory {
+interface Advisory {
   id?: string | number;
   aliases?: string[];
   cves?: string[];
@@ -179,7 +179,7 @@ export interface DashboardState extends Filters {
   cacheStats: Record<string, number>;
 }
 
-export interface VersionManifest extends Manifest {
+interface VersionManifest extends Manifest {
   deprecated?: string;
   engines?: { node?: string };
 }
@@ -187,7 +187,7 @@ export interface RegistryVersions {
   latestVersion: string;
   versions: Record<string, VersionManifest>;
 }
-export interface ManifestSnapshot {
+interface ManifestSnapshot {
   byName: Map<string, Dependency[]>;
   lockInfo: LockInfo;
   manifestSignature: string;
